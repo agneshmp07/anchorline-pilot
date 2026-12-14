@@ -21,6 +21,8 @@ jobs:
           while [ $SECONDS -lt $end ]; do
             if [ $((i % 2)) -eq 0 ]; then
               curl -sS -m 70 -o /dev/null -w "fast %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/fast" &
+            else
+              curl -sS -m 70 -o /dev/null -w "analyse %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/analyse" &
             fi
             if [ $((i % 3)) -eq 0 ]; then
               curl -sS -m 70 -o /dev/null -w "think %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/think" &
