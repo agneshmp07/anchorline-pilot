@@ -39,7 +39,7 @@
   </nav>
   <div class="sidefoot">
     <div class="row"><span class="paper">PAPER</span><span class="hide">simulated money · real prices</span></div>
-    <div class="row hide"><span class="dot {{ 'ok' if a.live else 'down' }}"></span>Alpaca {{ flags.account_number if flags and flags.account_number else 'paper account' }}</div>
+    <div class="row hide"><span class="dot {{ 'ok' if a.live else 'down' }}"></span>Alpaca paper {{ '••' ~ flags.account_number[-4:] if flags and flags.account_number else 'account' }}</div>
     <div class="row hide mono" style="font-size:11px">Pilot {{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }}</div>
     <div class="row hide"><span class="tick box">K</span>Karthik · Investment head<button class="collapse-btn" onclick="toggleSide()" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div>
   </div>
