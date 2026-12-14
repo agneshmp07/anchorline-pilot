@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 345
     env:
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
-      APP_URL: https://anchorline-pilot-one.vercel.app
+      APP_URL: https://anchorline-pilot-beta.vercel.app
     steps:
       - name: tick loop
         run: |
