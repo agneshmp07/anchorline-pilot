@@ -1,12 +1,39 @@
-{% extends "base.html" %}
-{% block body %}
-<div class="card">
-  <h2>Choose a view</h2>
-  <ul>
-    <li><a href="/karthik{{ tok }}"><b>Investment head (Karthik)</b></a>: every trade with its reason and news link, rejected ideas, daily running cost, conditions history, emails, source trust and system health.</li>
-    <li><a href="/family/07{{ tok }}"><b>Family point of contact</b></a>: one family's share of the portfolio (Family 07 shown as the representative view).</li>
-    <li><a href="/owner{{ tok }}"><b>Owner (Mr Anand)</b></a>: one-screen summary of how the portfolio is doing.</li>
-  </ul>
-  <p class="note">The system trades on its own during US market hours (20:00–02:30 IST). Code enforces the committee's rules on every order: no stock above 10% of the portfolio, every position sold within three trading days, cash never runs out, and every trade linked to a specific news event.</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anchorline Capital · News-Driven Pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+{% include "_t_css.html" %}
+<style>
+.land{max-width:1080px;margin:0 auto;padding:70px 28px}
+.land h1{font-size:40px;letter-spacing:-.02em;margin:10px 0 8px;font-weight:600}
+.views{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+.view{display:block;background:var(--bg2);border:1px solid var(--line2);padding:22px;color:var(--ink);transition:border-color .15s,transform .15s}
+.view:hover{border-color:var(--gold);transform:translateY(-2px);text-decoration:none}
+.view .r{font:600 10px var(--mono);letter-spacing:.2em;color:var(--gold)}
+.view h3{margin:8px 0 6px;font-size:19px}
+.view p{color:var(--ink2);margin:0}
+@media(max-width:800px){.views{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="land">
+  <div class="brand" style="border:0;padding:0;height:auto"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL</small></div></div>
+  <h1>News-driven trading pilot</h1>
+  <p class="ink2" style="max-width:720px;font-size:15px">An autonomous system trades US stocks on company-specific news, inside the investment committee's rules. Paper account: simulated money, real prices. Pilot {{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }}; US market hours are 20:00–02:30 IST.</p>
+  <div class="principle" style="margin-top:22px">
+    <div><b class="goldc">AI THINKS</b><span>reads news, writes and scores theses</span></div>
+    <div><b class="cyanc">CODE CONTROLS</b><span>sizes, places and exits every order</span></div>
+    <div><b class="pos">RISK RULES GOVERN</b><span>10% cap, cash floor, 3-day exits, kill switches</span></div>
+  </div>
+  <div class="views">
+    <a class="view" href="{{ link('/karthik') }}"><div class="r">INVESTMENT HEAD</div><h3>Trading terminal</h3><p>Command centre, portfolio, investment desk, risk controls, committee instructions, audit and system health.</p></a>
+    <a class="view" href="{{ link('/owner') }}"><div class="r">OWNER</div><h3>Executive summary</h3><p>Return against the S&amp;P 500, trades out of 20, drawdown, breaches, cost and uptime on one screen.</p></a>
+    <a class="view" href="{{ link('/family/07') }}"><div class="r">FAMILY POINT OF CONTACT</div><h3>Family 07 view</h3><p>One family's illustrative share, in plain English, with the safety measures that protect it.</p></a>
+  </div>
+  <p class="note" style="margin-top:28px">Not investment advice. Committee rules can only be changed by an authenticated email from the investment head.</p>
 </div>
-{% endblock %}
+</body>
+</html>

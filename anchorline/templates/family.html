@@ -1,33 +1,114 @@
-{% extends "base.html" %}
-{% block title %}Anchorline · {{ fam.name }}{% endblock %}
-{% block body %}
-{% set a = g.account %}{% set share = fam.share_pct / 100 %}
-{% set start_val = g.pilot.start_equity * share %}{% set now_val = a.equity * share %}
-<div class="card">
-  <h2>{{ fam.name }} — your share of the pilot portfolio</h2>
-  <p class="note">Illustrative: your family's share is assumed to be {{ fam.share_pct }}% of the practice portfolio. This view shows only your family's portion.</p>
-  <div class="kpis">
-    <div class="kpi"><div class="l">Your share today</div><div class="v">{{ now_val|money }}</div></div>
-    <div class="kpi"><div class="l">At the start</div><div class="v">{{ start_val|money }}</div></div>
-    <div class="kpi"><div class="l">Change</div><div class="v {{ 'pos' if now_val >= start_val else 'neg' }}">{{ (now_val - start_val)|money }} ({{ a.pilot_ret_pct|pct }})</div></div>
-    <div class="kpi"><div class="l">The wider market (S&amp;P 500)</div><div class="v">{{ g.pilot.spy_ret_pct|pct }}</div></div>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ fam.name }} · Anchorline Capital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ivory:#F7F3EA;--card:#FFFDF8;--ink:#1F2A26;--ink2:#5C6763;--line:#E6DFD0;--green:#1F4D3D;--green2:#2E7D5B;--gold:#B8995A;--red:#B5483F;--soft:#EFE8D8}
+*{box-sizing:border-box}body{margin:0;background:var(--ivory);color:var(--ink);font:15px/1.6 "Inter",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+header{background:var(--green);color:#F3EBDD}
+header .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
+.logo{font:600 15px "Fraunces",Georgia,serif;letter-spacing:.14em}.logo small{display:block;font:500 9.5px "Inter";letter-spacing:.3em;color:var(--gold)}
+.pill{border:1px solid rgba(243,235,221,.4);padding:4px 12px;border-radius:999px;font-size:12px}
+.hero{background:linear-gradient(180deg,var(--green) 0,var(--green) 55%,var(--ivory) 55%);padding:20px 0 0}
+.hcard{background:var(--card);border-radius:18px;box-shadow:0 18px 40px rgba(31,77,61,.12);padding:30px 34px;display:grid;grid-template-columns:1.3fr 1fr;gap:28px}
+.hcard h1{font:400 15px "Inter";color:var(--ink2);margin:0}
+.big{font:600 46px/1.1 "Fraunces",Georgia,serif;letter-spacing:-.01em;margin:6px 0 4px}
+.inr{font:500 18px "Inter";color:var(--ink2)}
+.chg{display:inline-flex;gap:8px;align-items:center;margin-top:12px;padding:6px 12px;border-radius:999px;font-weight:600;font-size:14px}
+.chg.up{background:#E3F1E9;color:var(--green2)}.chg.down{background:#F7E4E1;color:var(--red)}
+.cmp{border-left:1px solid var(--line);padding-left:28px;display:grid;gap:14px;align-content:center}
+.cmp .row{display:flex;justify-content:space-between;align-items:baseline}
+.cmp .lab{color:var(--ink2);font-size:13.5px}.cmp .val{font:600 22px "Fraunces",serif}
+.bar{height:8px;background:var(--soft);border-radius:8px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;border-radius:8px}
+.notice{margin:20px 0;padding:14px 18px;border-radius:12px;background:#FBF4E4;border:1px solid #EADBB8;color:#6B5A33;font-size:14px}
+h2{font:600 22px "Fraunces",Georgia,serif;margin:36px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card .k{color:var(--ink2);font-size:13px}.card .v{font:600 26px "Fraunces",serif;margin-top:2px}
+.card p{margin:6px 0 0;color:var(--ink2);font-size:13.5px}
+.donut{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;margin:4px auto 10px}
+.donut span{width:84px;height:84px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center;font:600 18px "Fraunces",serif;line-height:1.1}
+.donut small{display:block;font:500 11px "Inter";color:var(--ink2)}
+.safe{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.safe>div{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.safe b{display:block}.safe span{color:var(--ink2);font-size:13.5px}
+.ic{width:30px;height:30px;flex:none;border-radius:50%;background:#E3F1E9;color:var(--green2);display:grid;place-items:center;font-weight:700}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
+th{font-weight:600;color:var(--ink2);font-size:12.5px;background:#FBF8F1}
+.up{color:var(--green2)}.down{color:var(--red)}
+.update{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:18px 22px;font:400 17px/1.55 "Fraunces",Georgia,serif}
+footer{color:var(--ink2);font-size:12.5px;padding:34px 0 50px}
+a{color:var(--green2)}
+@media(max-width:760px){.hcard{grid-template-columns:1fr}.cmp{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:18px}.grid,.safe{grid-template-columns:1fr}.big{font-size:36px}}
+</style>
+</head>
+<body>
+{% set a = g.account %}{% set p = g.pilot %}{% set share = fam.share_pct / 100 %}
+{% set start_val = p.start_equity * share %}{% set now_val = a.equity * share %}{% set diff = now_val - start_val %}
+<header><div class="wrap"><div class="logo">ANCHORLINE<small>CAPITAL</small></div><span class="pill">{{ fam.name }} · practice portfolio</span></div></header>
+<section class="hero"><div class="wrap">
+  <div class="hcard">
+    <div>
+      <h1>Your family's share of the practice portfolio</h1>
+      <div class="big">{{ now_val|money }}</div>
+      {% if usd_inr %}<div class="inr">≈ ₹{{ '{:,.0f}'.format(now_val * usd_inr) }} <span style="font-size:12.5px">(at an assumed ₹{{ usd_inr }} per US dollar)</span></div>{% endif %}
+      <div class="chg {{ 'up' if diff >= 0 else 'down' }}">{{ '▲' if diff >= 0 else '▼' }} {{ diff|spnl }} · {{ a.pilot_ret_pct|pct }} since {{ pilot_start.strftime('%d %B') }}</div>
+      <p style="color:var(--ink2);font-size:13.5px;margin:14px 0 0">Started at {{ start_val|money }}{% if usd_inr %} (≈ ₹{{ '{:,.0f}'.format(start_val * usd_inr) }}){% endif %}. Your family's share is <b>{{ fam.share_pct }}%</b> of the portfolio.</p>
+    </div>
+    <div class="cmp">
+      {% set ar = a.pilot_ret_pct %}{% set sr = p.spy_ret_pct %}{% set mx = [ (ar|abs), ((sr or 0)|abs), 0.5 ]|max %}
+      <div><div class="row"><span class="lab">Our portfolio</span><span class="val {{ 'up' if ar >= 0 else 'down' }}">{{ ar|pct }}</span></div><div class="bar"><i style="width:{{ (ar|abs) / mx * 100 }}%;background:{{ 'var(--green2)' if ar >= 0 else 'var(--red)' }}"></i></div></div>
+      <div><div class="row"><span class="lab">The wider US market (S&amp;P 500)</span><span class="val">{{ sr|pct }}</span></div><div class="bar"><i style="width:{{ ((sr or 0)|abs) / mx * 100 }}%;background:var(--gold)"></i></div></div>
+      <p style="margin:0;color:var(--ink2);font-size:13.5px">{% if sr is none %}Market comparison appears once the first prices are in.{% elif ar >= sr %}So far the portfolio is <b class="up">ahead</b> of the market by {{ '%.2f'|format(ar - sr) }} percentage points.{% else %}So far the portfolio is <b class="down">behind</b> the market by {{ '%.2f'|format(sr - ar) }} percentage points.{% endif %}</p>
+    </div>
   </div>
-  {% if usd_inr %}<p class="note">≈ ₹{{ '{:,.0f}'.format(now_val * usd_inr) }} at an assumed ₹{{ usd_inr }} per US dollar.</p>{% endif %}
-</div>
+</div></section>
+<main class="wrap">
+  <div class="notice"><b>This is a practice run with simulated money.</b> No real client money is invested. The portfolio uses real US share prices with a pretend $100,000 balance, from {{ pilot_start.strftime('%d %b') }} to {{ pilot_end.strftime('%d %b %Y') }}. Fourteen families are shown illustrative shares that add up to 100%.</div>
 
-<div class="card"><h2>What your share currently holds</h2><div class="scroll"><table>
-<tr><th>Company</th><th>Your portion</th><th>So far</th><th>Why we bought it</th></tr>
-{% for t in g.open %}<tr><td><b>{{ t.ticker }}</b> {{ t.company or '' }}</td><td>{{ ((t.market_value or 0) * share)|money }}</td>
-<td class="{{ 'pos' if (t.unrealized_pct or 0) >= 0 else 'neg' }}">{{ t.unrealized_pct|pct }}</td><td>{{ t.thesis }} <a href="{{ t.source_url }}" target="_blank" rel="noopener">Source</a></td></tr>
-{% else %}<tr><td colspan="4" class="note">Nothing held right now; your share is in cash.</td></tr>{% endfor %}
-<tr><td>Cash</td><td>{{ (a.cash * share)|money }}</td><td></td><td class="note">Kept aside so the account never runs short.</td></tr>
-</table></div></div>
+  <h2>The latest update</h2>
+  <div class="update">
+    {% if g.open %}We currently own {{ g.open|length }} compan{{ 'y' if g.open|length == 1 else 'ies' }}, each bought because of specific company news, and keep {{ '%.0f'|format(a.cash_pct) }}% in cash.
+    {% else %}We own no shares right now: all of the money is safely in cash while we wait for news that clearly meets our standards.{% endif %}
+    {% if p.completed %} {{ p.completed }} purchase{{ '' if p.completed == 1 else 's' }} have been completed and sold so far{% if p.hit_rate is not none %}, and {{ '%.0f'|format(p.hit_rate) }}% of them did better than the market{% endif %}.{% endif %}
+    {% if g.rejected %} In the last 24 hours we studied and passed on {{ g.rejected|length }} opportunit{{ 'y' if g.rejected|length == 1 else 'ies' }} that weren't strong enough.{% endif %}
+  </div>
 
-<div class="card"><h2>Completed trades (your portion)</h2><div class="scroll"><table>
-<tr><th>Company</th><th>Held</th><th>Result for you</th><th>Why it was bought</th></tr>
-{% for t in g.closed_all|reverse %}<tr><td><b>{{ t.ticker }}</b></td><td>{{ t.entry_at_txt }} → {{ t.exit_at_txt }}</td>
-<td class="{{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ ((t.pnl_usd or 0) * share)|money }} ({{ t.ret_pct|pct }})</td><td>{{ t.thesis }}</td></tr>
-{% else %}<tr><td colspan="4" class="note">No completed trades yet.</td></tr>{% endfor %}
-</table></div></div>
-<p class="note">Every position is opened because of a specific news event and sold within three trading days. No single company is more than 10% of the portfolio.</p>
-{% endblock %}
+  <h2>How your share is held</h2>
+  <div class="grid">
+    {% set inv = 100 - a.cash_pct %}
+    <div class="card" style="text-align:center"><div class="donut" style="background:conic-gradient(var(--green2) 0 {{ inv }}%, var(--soft) {{ inv }}% 100%)"><span>{{ '%.0f'|format(a.cash_pct) }}%<small>in cash</small></span></div>
+      <div class="k">Invested {{ (now_val - a.cash * share)|money }} · Cash {{ (a.cash * share)|money }}</div></div>
+    <div class="card"><div class="k">Companies owned</div><div class="v">{{ g.open|length }}</div><p>No single company is ever more than {{ g.cond.max_position_pct|round(0)|int }}% of the portfolio.</p></div>
+    <div class="card"><div class="k">Worst dip so far</div><div class="v">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div><p>The largest fall from a high point during the practice run.</p></div>
+  </div>
+
+  {% if g.open %}<h2>What your share currently owns</h2>
+  <table><tr><th>Company</th><th>Your portion</th><th>So far</th><th>Why we bought it</th></tr>
+  {% for t in g.open %}<tr><td><b>{{ t.company or t.ticker }}</b><br><span style="color:var(--ink2);font-size:12.5px">{{ t.ticker }}</span></td><td>{{ ((t.market_value or 0) * share)|money }}</td>
+    <td class="{{ 'up' if (t.unrealized_pct or 0) >= 0 else 'down' }}">{{ t.unrealized_pct|pct }}</td><td>{{ t.thesis }} <a href="{{ t.source_url }}" target="_blank" rel="noopener">Read the news</a></td></tr>{% endfor %}
+  <tr><td><b>Cash</b></td><td>{{ (a.cash * share)|money }}</td><td></td><td style="color:var(--ink2)">Kept aside so the account never runs short.</td></tr></table>{% endif %}
+
+  {% if g.closed_all %}<h2>Completed purchases</h2>
+  <table><tr><th>Company</th><th>Held</th><th>Result for your share</th><th>Why it was bought</th></tr>
+  {% for t in g.closed_all|reverse %}<tr><td><b>{{ t.company or t.ticker }}</b></td><td style="font-size:13px">{{ t.entry_at_txt }} → {{ t.exit_at_txt }}</td>
+    <td class="{{ 'up' if (t.pnl_usd or 0) >= 0 else 'down' }}">{{ ((t.pnl_usd or 0) * share)|spnl }} ({{ t.ret_pct|pct }})</td><td>{{ t.thesis }}</td></tr>{% endfor %}</table>{% endif %}
+
+  <h2>How your money is protected</h2>
+  <div class="safe">
+    <div><span class="ic">✓</span><div><b>No big bets on one company</b><span>At most {{ g.cond.max_position_pct|round(0)|int }}% of the portfolio in any single company.</span></div></div>
+    <div><span class="ic">✓</span><div><b>Always some cash in reserve</b><span>At least {{ g.cond.min_cash_pct|round(0)|int }}% is always kept in cash.</span></div></div>
+    <div><span class="ic">✓</span><div><b>Automatic loss limits</b><span>Each purchase is sold automatically if it falls {{ g.cond.stop_loss_pct|round(0)|int }}%.</span></div></div>
+    <div><span class="ic">✓</span><div><b>Short holding periods</b><span>Every purchase is sold within {{ g.cond.max_hold_sessions }} trading days.</span></div></div>
+    <div><span class="ic">✓</span><div><b>No borrowing</b><span>Only the portfolio's own money is used: never borrowed money, never betting on prices falling.</span></div></div>
+    <div><span class="ic">✓</span><div><b>A pause button for bad days</b><span>New purchases stop if the portfolio falls {{ g.cond.daily_loss_halt_pct|round(0)|int }}% in a day; everything is sold if it falls {{ g.cond.total_loss_flatten_pct|round(0)|int }}% overall.</span></div></div>
+  </div>
+  <footer>Updated {{ now_txt }} · Every purchase is linked to a specific, public news story · Rule breaches so far: <b>{{ p.breaches }}</b> · Not investment advice.</footer>
+</main>
+</body>
+</html>

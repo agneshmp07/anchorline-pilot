@@ -106,3 +106,37 @@ def test_eval_cases_load():
     from evals.run_evals import all_cases
     kinds = {k for k, _ in all_cases()}
     assert kinds == {"email", "news"} and len(all_cases()) >= 28
+
+
+TERMINAL = ["/karthik", "/karthik/portfolio", "/karthik/desk", "/karthik/desk?w=pilot", "/karthik/intel?w=7d",
+            "/karthik/risk", "/karthik/committee", "/karthik/performance", "/karthik/audit", "/karthik/system",
+            "/karthik/classic", "/karthik/idea/T20261214-ABC-aaaaaa", "/karthik/idea/T-REJ"]
+
+
+@pytest.mark.parametrize("path", TERMINAL)
+def test_terminal_pages_render(client, path):
+    r = client.get(path)
+    assert r.status_code == 200, r.text[:500]
+    assert "anchorline" in r.text.lower()
+
+
+def test_terminal_shows_real_rejection_and_trade(client):
+    assert "score 58 below minimum 65" in client.get("/karthik/desk?w=pilot").text
+    memo = client.get("/karthik/idea/T20261214-ABC-aaaaaa").text
+    assert "Acme Corp today raised its full-year revenue guidance" in memo and "take profit" in memo
+
+
+def test_dashboards_have_no_write_controls(client):
+    """The redesign is read-only: no forms or POST actions that could change rules or place orders."""
+    for path in TERMINAL + ["/", "/owner", "/family/07"]:
+        html = client.get(path).text.lower()
+        assert "<form" not in html and 'method="post"' not in html, path
+
+
+def test_unknown_idea_404(client):
+    assert client.get("/karthik/idea/nope").status_code == 404
+
+
+def test_curve_api_falls_back_to_snapshots(client):
+    d = client.get("/karthik/api/curve?range=1D").json()
+    assert d["points"][0]["equity"] > 0 and d["points"][-1]["t"] == "Now"

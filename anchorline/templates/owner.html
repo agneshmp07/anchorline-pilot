@@ -1,23 +1,71 @@
-{% extends "base.html" %}
-{% block title %}Anchorline · Owner summary{% endblock %}
-{% block body %}
-{% set a = g.account %}{% set p = g.pilot %}
-<div class="card">
-  <div class="l note">Portfolio value</div>
-  <div class="big">{{ a.equity|money }} <span class="{{ 'pos' if a.pilot_ret_pct >= 0 else 'neg' }}" style="font-size:22px">{{ a.pilot_ret_pct|pct }}</span></div>
-  <p>Same money in the S&amp;P 500: <b>{{ p.spy_ret_pct|pct }}</b> · difference <b>{{ p.excess_ret_pct|pct }}</b></p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner summary · Anchorline Capital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+{% include "_t_css.html" %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+.exec-top{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 28px;border-bottom:1px solid var(--line2);background:linear-gradient(180deg,#0E161F,#0B1118)}
+.exec{max-width:1240px;margin:0 auto;padding:26px 28px 50px}
+.headline{display:grid;grid-template-columns:1.2fr 1fr;gap:0;border:1px solid var(--line);background:radial-gradient(120% 160% at 0% 0%,rgba(213,183,121,.10),transparent 60%),var(--panel);margin-bottom:16px}
+.headline .l1{padding:28px 32px;border-right:1px solid var(--line)}
+.headline .val{font:600 52px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.01em;margin:8px 0}
+.headline .r1{padding:24px 30px;display:grid;gap:16px;align-content:center}
+.verdict{font:500 20px/1.4 "Fraunces",Georgia,serif;color:var(--ink)}
+.cmpbar{display:grid;grid-template-columns:140px 1fr 80px;gap:12px;align-items:center;font-size:13px}
+.cmpbar .t{height:10px;background:#0D1620;position:relative}.cmpbar .t i{position:absolute;top:0;bottom:0}
+.cmpbar .t .z{position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--line)}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line2);border:1px solid var(--line2);margin-bottom:16px}
+.tile{background:var(--bg2);padding:16px 18px}
+.tile .l{font-size:10px;letter-spacing:.16em;color:var(--mute);text-transform:uppercase}
+.tile .v{font:500 24px var(--mono);margin-top:4px}
+.tile .s{font-size:12px;color:var(--ink2)}
+@media(max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}.headline{grid-template-columns:1fr}.headline .l1{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+{% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
+{% set down = services|selectattr('state','equalto','down')|list|length %}
+<div class="exec-top">
+  <div class="brand" style="border:0;padding:0;height:auto"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL · OWNER</small></div></div>
+  <div style="display:flex;gap:10px;align-items:center"><span class="paper">PAPER TRADING PILOT</span><span class="mono mute" style="font-size:11.5px">{{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }} · updated {{ now_txt }}</span></div>
 </div>
-<div class="kpis">
-  <div class="kpi"><div class="l">Completed trades</div><div class="v">{{ p.completed }} / {{ p.target }}</div></div>
-  <div class="kpi"><div class="l">Beat the market</div><div class="v">{{ '—' if p.hit_rate is none else '%.0f%%'|format(p.hit_rate) }}</div></div>
-  <div class="kpi"><div class="l">Open positions</div><div class="v">{{ p.open }}</div></div>
-  <div class="kpi"><div class="l">Cash</div><div class="v">{{ '%.0f'|format(a.cash_pct) }}%</div></div>
-  <div class="kpi"><div class="l">Worst dip</div><div class="v">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div></div>
-  <div class="kpi"><div class="l">Rule breaches</div><div class="v {{ 'pos' if p.breaches == 0 else 'neg' }}">{{ p.breaches }}</div></div>
+<div class="exec">
+  <div class="headline">
+    <div class="l1">
+      <div class="mute" style="font-size:10.5px;letter-spacing:.2em">PORTFOLIO VALUE</div>
+      <div class="val">{{ a.equity|money }}</div>
+      <div class="mono"><span class="{{ 'pos' if a.pilot_pnl >= 0 else 'neg' }}" style="font-size:18px">{{ a.pilot_pnl|spnl }} · {{ a.pilot_ret_pct|pct }}</span> <span class="mute">since start ({{ p.start_equity|usd0 }})</span></div>
+    </div>
+    <div class="r1">
+      <div class="verdict">{% if p.excess_ret_pct is none %}Benchmark comparison will appear once market prices are in.{% elif p.excess_ret_pct >= 0 %}Ahead of the S&amp;P 500 by <span class="pos">{{ '%.2f'|format(p.excess_ret_pct) }} points</span>.{% else %}Behind the S&amp;P 500 by <span class="neg">{{ '%.2f'|format(-p.excess_ret_pct) }} points</span>.{% endif %}</div>
+      {% set mx = [a.pilot_ret_pct|abs, (p.spy_ret_pct or 0)|abs, 0.5]|max %}
+      {% for lab, v, col in [('Anchorline', a.pilot_ret_pct, 'var(--gold)'), ('S&P 500 (SPY)', p.spy_ret_pct, 'var(--cyan)')] %}
+      <div class="cmpbar"><span>{{ lab }}</span><span class="t"><span class="z"></span>{% if v is not none %}<i style="background:{{ col }};{{ 'left:50%;width:' ~ (v / mx * 50) ~ '%' if v >= 0 else 'right:50%;width:' ~ (-v / mx * 50) ~ '%' }}"></i>{% endif %}</span><span class="mono {{ 'pos' if (v or 0) >= 0 else 'neg' }}" style="text-align:right">{{ v|pct }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="l">Trades completed</div><div class="v">{{ p.completed }}<span class="mute" style="font-size:15px"> / {{ p.target }}</span></div><div class="meter" style="margin:6px 0 4px"><i style="width:{{ [p.completed / p.target * 100, 100]|min }}%;background:var(--gold)"></i></div><div class="s">{{ p.open }} open now · {{ countdown.left_after_today }} sessions left</div></div>
+    <div class="tile"><div class="l">Cash allocation</div><div class="v">{{ '%.0f'|format(a.cash_pct) }}%</div><div class="s">floor {{ c.min_cash_pct|round(0)|int }}% · {{ a.cash|usd0 }}</div></div>
+    <div class="tile"><div class="l">Worst drawdown</div><div class="v {{ 'neg' if p.max_drawdown_pct < 0 }}">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div><div class="s">automatic sell-all at −{{ c.total_loss_flatten_pct }}%</div></div>
+    <div class="tile"><div class="l">Rule breaches</div><div class="v {{ 'pos' if p.breaches == 0 else 'neg' }}">{{ p.breaches }}</div><div class="s">{{ 'every order within committee limits' if p.breaches == 0 else 'see investment head terminal' }}</div></div>
+    <div class="tile"><div class="l">Beat the market</div><div class="v">{{ '—' if p.hit_rate is none else '%.0f%%'|format(p.hit_rate) }}</div><div class="s">of closed trades vs SPY</div></div>
+    <div class="tile"><div class="l">Best trade</div>{% if p.best %}<div class="v pos" style="font-size:20px">{{ p.best.ticker }} {{ p.best.pnl_usd|spnl }}</div><div class="s">{{ p.best.ret_pct|pct }} · {{ (p.best.exit_reason or '')|replace('_',' ') }}</div>{% else %}<div class="v mute">—</div><div class="s">no closed trades yet</div>{% endif %}</div>
+    <div class="tile"><div class="l">Worst trade</div>{% if p.worst %}<div class="v {{ 'neg' if (p.worst.pnl_usd or 0) < 0 else 'pos' }}" style="font-size:20px">{{ p.worst.ticker }} {{ p.worst.pnl_usd|spnl }}</div><div class="s">{{ p.worst.ret_pct|pct }} · {{ (p.worst.exit_reason or '')|replace('_',' ') }}</div>{% else %}<div class="v mute">—</div><div class="s">no closed trades yet</div>{% endif %}</div>
+    <div class="tile"><div class="l">Realised profit</div><div class="v {{ 'pos' if p.realized_pnl >= 0 else 'neg' }}" style="font-size:20px">{{ p.realized_pnl|spnl }}</div><div class="s">locked in by closed trades</div></div>
+    <div class="tile"><div class="l">AI spend to date</div><div class="v">{{ '$%.2f'|format(ai_total) }}</div><div class="s">all Gemini calls · hosting and data free</div></div>
+    <div class="tile"><div class="l">System uptime</div><div class="v {{ 'pos' if (jobs_ok_pct or 0) >= 95 else 'warnc' }}">{{ '—' if jobs_ok_pct is none else '%.1f%%'|format(jobs_ok_pct) }}</div><div class="s">{{ jobs_n }} recent job runs succeeded · {{ 'all services up' if not down else (down ~ ' service(s) down') }}</div></div>
+  </div>
+
+  {% set default_range = 'PILOT' %}{% set chart_h = 280 %}{% include "_t_perf.html" %}
+  <p class="note" style="margin-top:14px">Simulated paper trading with real prices; no client money is invested. Every trade follows a specific public news event and is sold within {{ c.max_hold_sessions }} trading days; no single company exceeds {{ c.max_position_pct|round(0)|int }}% of the portfolio. Details for each decision are in the investment head's terminal.</p>
 </div>
-<div class="card"><h2>Progress</h2>{% include "_chart.html" %}</div>
-<div class="card">
-  <p>Best trade: {% if p.best %}<b>{{ p.best.ticker }}</b> {{ p.best.pnl_usd|money }}{% else %}—{% endif %} · Worst trade: {% if p.worst %}<b>{{ p.worst.ticker }}</b> {{ p.worst.pnl_usd|money }}{% else %}—{% endif %}</p>
-  <p class="note">Largest possible single-stock exposure is 10% of the portfolio, and every position has a stop-loss, so no single decision can wipe out the portfolio.</p>
-</div>
-{% endblock %}
+<div class="pop" id="pop"></div>
+{% include "_t_js.html" %}
+</body>
+</html>

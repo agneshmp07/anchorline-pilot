@@ -13,3 +13,4 @@ evals/results/
 
 .vercel
 .env*
+.claude/

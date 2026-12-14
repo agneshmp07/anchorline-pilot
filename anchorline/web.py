@@ -14,11 +14,53 @@ from .timeutil import ET, IST, fmt_both, fmt_et, now_utc, parse_iso
 
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE / "templates"))
-templates.env.filters["money"] = lambda x: "—" if x is None else f"${x:,.2f}"
-templates.env.filters["pct"] = lambda x: "—" if x is None else f"{x:+.2f}%"
+from jinja2 import Undefined  # noqa: E402
+
+
+def _nz(x):
+    return None if x is None or isinstance(x, Undefined) else x
+
+
+templates.env.filters["money"] = lambda x: "—" if _nz(x) is None else f"${x:,.2f}"
+templates.env.filters["pct"] = lambda x: "—" if _nz(x) is None else f"{x:+.2f}%"
 templates.env.filters["et"] = lambda s: fmt_et(parse_iso(s)) if isinstance(s, str) else fmt_et(s)
 templates.env.filters["both"] = lambda s: fmt_both(parse_iso(s)) if isinstance(s, str) else fmt_both(s)
-templates.env.filters["tojson_safe"] = lambda x: json.dumps(x, default=str)
+def _tojson_safe(x):
+    """JSON for use inside <script>: not HTML-escaped, but safe against </script> breakouts."""
+    from markupsafe import Markup
+
+    s = json.dumps(x, default=str).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return Markup(s)
+
+
+templates.env.filters["tojson_safe"] = _tojson_safe
+
+
+def _dt(x):
+    return parse_iso(x) if isinstance(x, str) else x
+
+
+def _ago(x) -> str:
+    dt = _dt(x)
+    if not dt:
+        return "never"
+    s = (now_utc() - dt).total_seconds()
+    if s < 90:
+        return f"{max(int(s), 0)}s ago"
+    if s < 5400:
+        return f"{int(s // 60)}m ago"
+    if s < 172800:
+        return f"{s / 3600:.1f}h ago"
+    return f"{int(s // 86400)}d ago"
+
+
+templates.env.filters["ago"] = _ago
+templates.env.filters["hm"] = lambda x: _dt(x).astimezone(ET).strftime("%H:%M") if _dt(x) else "—"
+templates.env.filters["dhm"] = lambda x: _dt(x).astimezone(ET).strftime("%d %b %H:%M") if _dt(x) else "—"
+templates.env.filters["ist"] = lambda x: _dt(x).astimezone(IST).strftime("%H:%M IST") if _dt(x) else "—"
+templates.env.filters["usd0"] = lambda x: "—" if _nz(x) is None else f"${x:,.0f}"
+templates.env.filters["spnl"] = lambda x: "—" if _nz(x) is None else (f"+${x:,.2f}" if x >= 0 else f"−${-x:,.2f}")
+templates.env.filters["fromjson"] = lambda x: json.loads(x) if x else {}
 
 app = FastAPI(title="Anchorline pilot", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -61,7 +103,7 @@ async def not_found(request: Request, exc):
     # Show what path reached the app (helps diagnose hosting rewrites); no secrets involved.
     return JSONResponse(status_code=404, content={
         "detail": getattr(exc, "detail", "Not Found"), "path": request.url.path,
-        "root_path": request.scope.get("root_path", ""), "pages": ["/", "/karthik", "/family/07", "/owner", "/health"]})
+        "root_path": request.scope.get("root_path", ""), "pages": ["/", "/karthik", "/karthik/portfolio", "/karthik/desk", "/karthik/intel", "/karthik/risk", "/karthik/committee", "/karthik/performance", "/karthik/audit", "/karthik/system", "/family/07", "/owner", "/health"]})
 
 
 def families() -> list[dict]:
@@ -84,11 +126,21 @@ def _guard_cron(request: Request) -> None:
         raise HTTPException(status_code=401, detail="unauthorised")
 
 
+def _link(path: str, **params) -> str:
+    from urllib.parse import urlencode
+
+    s = settings()
+    q = {k: v for k, v in params.items() if v not in (None, "")}
+    if s.dashboard_token:
+        q["t"] = s.dashboard_token
+    return path + ("?" + urlencode(q) if q else "")
+
+
 def _ctx(request: Request, **kw):
     s = settings()
     tok = f"?t={s.dashboard_token}" if s.dashboard_token else ""
     return {"request": request, "tok": tok, "pilot_start": s.pilot_start, "pilot_end": s.pilot_end,
-            "now_txt": fmt_both(now_utc()), "usd_inr": s.usd_inr, **kw}
+            "now_txt": fmt_both(now_utc()), "usd_inr": s.usd_inr, "link": _link, **kw}
 
 
 def _data():
@@ -102,16 +154,199 @@ def landing(request: Request):
     return templates.TemplateResponse(request, "landing.html", _ctx(request, fams=families()))
 
 
+WINDOWS = {"24h": 24, "72h": 72, "7d": 168}
+
+
+def _since(w: str) -> tuple[str, str]:
+    from .timeutil import et_day_start_utc_iso, iso
+    from datetime import timedelta
+
+    if w == "pilot":
+        return "pilot", et_day_start_utc_iso(settings().pilot_start)
+    w = w if w in WINDOWS else "24h"
+    return w, iso(now_utc() - timedelta(hours=WINDOWS[w]))
+
+
+def _term(request: Request, page: str, w: str = "24h", **kw):
+    """Shared context for the investment-head terminal pages (read-only)."""
+    from . import views
+    from .report import gather
+
+    w, since = _since(w)
+    g = gather(since_iso=since)
+    beats = views.heartbeats()
+    llm = views.llm_stats(since)
+    flags = views.account_flags()
+    risk = views.risk_view(g, flags)
+    ctx = dict(g=g, page=page, w=w, since=since, beats=beats, llm=llm, flags=flags, risk=risk,
+               clock=views.market_clock(), services=views.services(g, beats, llm),
+               notes=views.notifications(g), countdown=views.countdown(g["cond"]),
+               fresh=views.freshness(g, beats), v=views, IST=IST, ET=ET, **kw)
+    return _ctx(request, **ctx)
+
+
+def _render(request: Request, tpl: str, page: str, w: str = "24h", **kw):
+    _guard_view(request)
+    return templates.TemplateResponse(request, tpl, _term(request, page, w, **kw))
+
+
 @app.get("/karthik", response_class=HTMLResponse)
-def karthik(request: Request):
+def karthik(request: Request, w: str = "24h"):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "command", w)
+    news_rows = views.news(ctx["since"], limit=200)
+    ctx["funnel"] = views.funnel(ctx["since"])
+    ctx["brief"] = views.briefing(ctx["g"], ctx["funnel"], ctx["clock"], ctx["risk"])
+    ctx["feed"] = views.activity(ctx["g"], news_rows, 40)
+    ctx["diary"] = views.diary(ctx["g"])
+    ctx["an"] = views.analytics(ctx["g"])
+    return templates.TemplateResponse(request, "t_command.html", ctx)
+
+
+@app.get("/karthik/classic", response_class=HTMLResponse)
+def karthik_classic(request: Request):
+    """The original single-page view, kept for reference."""
     _guard_view(request)
     return templates.TemplateResponse(request, "karthik.html", _ctx(request, g=_data()))
 
 
+@app.get("/karthik/portfolio", response_class=HTMLResponse)
+def k_portfolio(request: Request, w: str = "pilot"):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "portfolio", w)
+    ctx["an"] = views.analytics(ctx["g"])
+    return templates.TemplateResponse(request, "t_portfolio.html", ctx)
+
+
+@app.get("/karthik/desk", response_class=HTMLResponse)
+def k_desk(request: Request, w: str = "24h"):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "desk", w)
+    ctx["funnel"] = views.funnel(ctx["since"])
+    ctx["ideas"] = [t for t in reversed(ctx["g"]["trades"]) if (t.get("created_at") or "") >= ctx["since"]]
+    return templates.TemplateResponse(request, "t_desk.html", ctx)
+
+
+@app.get("/karthik/idea/{tid}", response_class=HTMLResponse)
+def k_idea(request: Request, tid: str):
+    _guard_view(request)
+    ctx = _term(request, "desk", "pilot")
+    t = next((x for x in ctx["g"]["trades"] if x["id"] == tid), None)
+    if t is None:
+        raise HTTPException(status_code=404, detail="unknown idea")
+    ctx["t"] = t
+    return templates.TemplateResponse(request, "t_idea.html", ctx)
+
+
+@app.get("/karthik/intel", response_class=HTMLResponse)
+def k_intel(request: Request, w: str = "24h"):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "intel", w)
+    ctx["news"] = views.news(ctx["since"], limit=600)
+    return templates.TemplateResponse(request, "t_intel.html", ctx)
+
+
+@app.get("/karthik/risk", response_class=HTMLResponse)
+def k_risk(request: Request):
+    return _render(request, "t_risk.html", "risk", "pilot")
+
+
+@app.get("/karthik/committee", response_class=HTMLResponse)
+def k_committee(request: Request):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "committee", "pilot")
+    ctx["diffs"] = views.condition_diffs(ctx["g"]["conditions_history"])
+    return templates.TemplateResponse(request, "t_committee.html", ctx)
+
+
+@app.get("/karthik/performance", response_class=HTMLResponse)
+def k_performance(request: Request):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "performance", "pilot")
+    ctx["an"] = views.analytics(ctx["g"])
+    return templates.TemplateResponse(request, "t_performance.html", ctx)
+
+
+@app.get("/karthik/audit", response_class=HTMLResponse)
+def k_audit(request: Request, w: str = "24h"):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "audit", w)
+    ctx["feed"] = views.activity(ctx["g"], views.news(ctx["since"], limit=300), 600)
+    return templates.TemplateResponse(request, "t_audit.html", ctx)
+
+
+@app.get("/karthik/system", response_class=HTMLResponse)
+def k_system(request: Request):
+    from . import views
+
+    _guard_view(request)
+    ctx = _term(request, "system", "24h")
+    ctx["jobs"] = views.job_history(300)
+    ctx["jstats"] = views.job_stats(ctx["jobs"])
+    ctx["ai_cap"] = settings().daily_llm_budget_usd
+    return templates.TemplateResponse(request, "t_system.html", ctx)
+
+
+@app.get("/karthik/api/curve")
+def k_api_curve(request: Request, range: str = "PILOT"):
+    from . import views
+
+    _guard_view(request)
+    return JSONResponse(json.loads(json.dumps(views.curve(range.upper()), default=str)))
+
+
+@app.get("/karthik/api/bars/{tid}")
+def k_api_bars(request: Request, tid: str):
+    from sqlalchemy import select
+
+    from . import db, views
+
+    _guard_view(request)
+    t = db.one(select(db.trades).where(db.trades.c.id == tid))
+    if not t:
+        raise HTTPException(status_code=404, detail="unknown trade")
+    return JSONResponse(json.loads(json.dumps(views.bars_for_trade(t), default=str)))
+
+
+@app.get("/karthik/api/pulse")
+def k_api_pulse(request: Request):
+    """Small live payload for the header (market clock, heartbeats, equity)."""
+    from . import views
+
+    _guard_view(request)
+    beats = views.heartbeats()
+    clock = views.market_clock()
+    return JSONResponse(json.loads(json.dumps({"clock": clock, "beats": beats, "now": now_utc()}, default=str)))
+
+
 @app.get("/owner", response_class=HTMLResponse)
 def owner(request: Request):
+    from . import views
+
     _guard_view(request)
-    return templates.TemplateResponse(request, "owner.html", _ctx(request, g=_data()))
+    g = _data()
+    jobs = views.job_history(300)
+    ok = sum(1 for r in jobs if r["ok"])
+    beats = views.heartbeats()
+    llm = views.llm_stats(g["since"])
+    return templates.TemplateResponse(request, "owner.html", _ctx(
+        request, g=g, jobs_ok_pct=(ok / len(jobs) * 100) if jobs else None, jobs_n=len(jobs),
+        ai_total=sum(c["llm_usd"] for c in g["cost_by_day"]), services=views.services(g, beats, llm),
+        countdown=views.countdown(g["cond"])))
 
 
 @app.get("/family", response_class=HTMLResponse)
