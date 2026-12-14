@@ -10,8 +10,8 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from anchorline import db, execution, judge, learning
-from anchorline.prompts import Scores, ThesisOut
+from anchorline import db, execution, judge, learning, weekly
+from anchorline.prompts import AdvocateOut, Scores, ThesisOut, WeeklyThemeOut
 from anchorline.settings import reload
 from anchorline.timeutil import ET, iso, weekday_sessions
 
@@ -114,6 +114,23 @@ def fake_thesis(*args, **kw):
         risk_flags=[], violates_condition=False, violation_note=""), 0.01
 
 
+ADVOCATE_VERDICT = {"verdict": "proceed"}
+
+
+def fake_llm(purpose, kind, system, user, schema, **kw):
+    """Answer by output schema, like the real model would."""
+    if schema is WeeklyThemeOut:
+        return WeeklyThemeOut(theme="Guidance raises in aerospace", rationale="Headlines show raised guidance.",
+                              watchlist=["ACME"]), 0.01
+    if schema is AdvocateOut:
+        return AdvocateOut(case_for="Guidance raise is specific and sourced.",
+                           case_against="Macro risk could reverse it.", verdict=ADVOCATE_VERDICT["verdict"]), 0.01
+    return fake_thesis()
+
+
+MONDAY = date(2026, 12, 14)
+
+
 @pytest.fixture()
 def env(monkeypatch):
     monkeypatch.setenv("PILOT_START", "2026-12-14")
@@ -121,8 +138,11 @@ def env(monkeypatch):
     monkeypatch.setenv("TRADING_ENABLED", "true")
     reload()
     db.use_engine("sqlite:///:memory:")
-    monkeypatch.setattr(judge.llm, "call_json", fake_thesis)
+    monkeypatch.setattr(judge.llm, "call_json", fake_llm)
     monkeypatch.setattr(judge, "check_url", lambda url: (True, "200"))
+    monkeypatch.setattr(weekly, "now_et", lambda: at(MONDAY, 9, 0))
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
+              {"theme": "Guidance raises in aerospace", "rationale": "x", "watchlist": ["ACME"]})
     return FakeAlpaca()
 
 
@@ -190,3 +210,56 @@ def test_untracked_position_is_closed(env, monkeypatch):
     monkeypatch.setattr(execution, "now_et", lambda: at(date(2026, 12, 14), 11, 0))
     execution.exits_and_guards(env)
     assert "ROGUE" not in env.pos
+
+
+# --- weekly watchlist and devil's advocate ----------------------------------
+
+def _candidate(news_id, url, content_hash):
+    db.try_insert(db.news_items, {"id": news_id, "source": "alpaca_news", "source_name": "benzinga",
+                                  "headline": "Acme raises FY guidance", "summary": "", "url": url,
+                                  "symbols": json.dumps(["ACME"]), "published_at": iso(datetime.now(ET)),
+                                  "content": ARTICLE, "content_hash": content_hash, "status": "candidate",
+                                  "ticker": "ACME", "event_type": "guidance_raise", "attempts": 0})
+
+
+def test_ticker_off_this_weeks_watchlist_is_rejected(env):
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
+              {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
+    _candidate("alp:10", "https://example.com/c", "h10")
+    judge.analyse_candidates(env, time.time() + 100)
+    t = db.rows(db.trades.select())[0]
+    assert t["status"] == "rejected" and "not on this week's watchlist" in t["reject_reason"]
+
+
+def test_no_theme_fails_closed(env):
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}", None)
+    db.run(db.kv.delete().where(db.kv.c.key == f"theme:{weekly.week_key(MONDAY)}"))
+    _candidate("alp:11", "https://example.com/d", "h11")
+    judge.analyse_candidates(env, time.time() + 100)
+    t = db.rows(db.trades.select())[0]
+    assert t["status"] == "rejected" and "fail closed" in t["reject_reason"]
+
+
+def test_devils_advocate_can_stop_a_trade(env, monkeypatch):
+    monkeypatch.setitem(ADVOCATE_VERDICT, "verdict", "reject")
+    _candidate("alp:12", "https://example.com/e", "h12")
+    judge.analyse_candidates(env, time.time() + 100)
+    t = db.rows(db.trades.select())[0]
+    assert t["status"] == "rejected" and t["stage"] == "advocate"
+    assert "devil's advocate rejected it" in t["reject_reason"]
+
+
+def test_proposal_carries_theme_and_advocate_case(env):
+    _candidate("alp:13", "https://example.com/f", "h13")
+    judge.analyse_candidates(env, time.time() + 100)
+    t = db.rows(db.trades.select())[0]
+    assert t["status"] == "proposed"
+    assert "Weekly theme: Guidance raises in aerospace" in t["reason_text"]
+    assert "Devil's advocate FOR:" in t["reason_text"] and "Verdict: proceed" in t["reason_text"]
+
+
+def test_watchlist_cleaning_and_week_key():
+    assert weekly.clean_watchlist([" acme ", "ACME", "bad ticker!", "BRK.B", "x"] + [f"T{i}" for i in range(20)])[:3] == [
+        "ACME", "BRK.B", "X"]
+    assert len(weekly.clean_watchlist([f"Z{chr(65 + i)}" for i in range(20)])) == 10
+    assert weekly.week_key(MONDAY) == "2026-W51"

@@ -74,7 +74,7 @@ def fast_tick() -> dict:
 
 
 def think_tick() -> dict:
-    from . import judge, llm, news
+    from . import judge, llm, news, weekly
     from .alpaca import Alpaca
 
     s = settings()
@@ -88,6 +88,7 @@ def think_tick() -> dict:
         res["broker"] = f"ERROR {e}"
         _record("think", started, res)
         return res
+    _step(res, "weekly_theme", weekly.ensure_theme)  # once per ISO week; sets the watchlist
     _step(res, "ingest_alpaca", news.ingest_alpaca, alp)
     _step(res, "ingest_edgar", news.ingest_edgar)
     if time.time() < deadline - 10:

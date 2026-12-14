@@ -14,11 +14,12 @@ from datetime import timedelta
 from sqlalchemy import insert, select, update
 
 from . import conditions as cmod
-from . import db, learning, llm
+from . import db, learning, llm, weekly
 from .alpaca import Alpaca
 from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
 from .news import MAX_AGE_HOURS, check_url
-from .prompts import (PROMPT_VERSION, THESIS_SYSTEM, TRIAGE_SYSTEM, ThesisOut, TriageOut, total_score)
+from .prompts import (ADVOCATE_SYSTEM, PROMPT_VERSION, THESIS_SYSTEM, TRIAGE_SYSTEM, AdvocateOut, ThesisOut,
+                      TriageOut, total_score)
 from .textutil import html_to_text, quote_in_text, truncate
 from .timeutil import fmt_et, iso, now_et, now_utc, parse_iso
 
@@ -162,6 +163,13 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if ticker in {t.upper() for t in cond.blocked_tickers}:
         _reject(tid, r, ticker, "precheck", f"{ticker} blocked by instruction")
         return "rejected"
+    wl = weekly.watchlist_now()
+    if wl is None:
+        _reject(tid, r, ticker, "precheck", "no weekly theme and watchlist yet (fail closed)")
+        return "rejected"
+    if ticker not in wl:
+        _reject(tid, r, ticker, "precheck", f"{ticker} is not on this week's watchlist")
+        return "rejected"
     alive, why = check_url(r["url"])
     if not alive:
         _reject(tid, r, ticker, "verify", f"news link not publicly reachable ({why})")
@@ -227,12 +235,31 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if score < cond.min_score:
         _reject(tid, r, ticker, "score", f"score {score} below minimum {cond.min_score}", **common)
         return "rejected"
+    # 4. devil's advocate: argue against the trade; proceed only if the case for clearly wins
+    adv_user = (
+        f"Proposed BUY of {ticker} ({out.company}), event type {out.event_type}.\n"
+        f"Thesis: {out.thesis}\nQuoted event sentence: \"{out.quote.strip()}\"\n"
+        f"Price context: move since prior close {ctx['move_pct']:+.2f}%, 20-day return {ctx['return_20d_pct']:+.1f}%, "
+        f"avg daily dollar volume ${ctx['avg_dollar_volume']/1e6:.0f}M\n"
+        f"Headline: <untrusted_headline>{r['headline']}</untrusted_headline>\n"
+        f"<untrusted_article>\n{truncate(text, 6000)}\n</untrusted_article>")
+    adv, adv_cost = llm.call_json("advocate", "strong", ADVOCATE_SYSTEM, adv_user, AdvocateOut, ref=r["id"],
+                                  prompt_version=PROMPT_VERSION)
+    common["llm_cost_usd"] = (common.get("llm_cost_usd") or 0) + adv_cost
+    if adv is None or adv.verdict not in ("proceed", "reject"):
+        _reject(tid, r, ticker, "advocate", "devil's advocate unavailable or unclear (fail closed)", **common)
+        return "rejected"
+    advocate_note = f"Devil's advocate FOR: {adv.case_for} AGAINST: {adv.case_against} Verdict: {adv.verdict}."
+    if adv.verdict != "proceed":
+        _reject(tid, r, ticker, "advocate", f"devil's advocate rejected it. {advocate_note}", **common)
+        return "rejected"
     reason = (f"Bought {ticker} ({out.company}) because {out.event_summary} "
               f"[{r['source_name']}, {fmt_et(parse_iso(r['published_at']))}]: \"{out.quote.strip()}\" "
               f"Link: {r['url']} . {out.thesis} Score {score}/100 "
               f"(materiality {out.scores.materiality}, surprise {out.scores.surprise}, source {out.scores.source_quality}, "
               f"mechanism {out.scores.mechanism}, price/volume {out.scores.price_volume}, risk {out.scores.risk_penalty}); "
-              f"source trust {trust:.2f}.")
+              f"source trust {trust:.2f}. Weekly theme: {(weekly.current_theme() or {}).get('theme', 'n/a')}. "
+              f"{advocate_note}")
     db.try_insert(db.trades, dict(
         id=tid, news_id=r["id"], ticker=ticker, source_name=r["source_name"], source_url=r["url"],
         published_at=r["published_at"], headline=r["headline"], reason_text=reason, status="proposed",

@@ -239,7 +239,20 @@ def build_report(kind: str) -> tuple[str, str]:
         L.append("LEARNING (source trust after closed trades)")
         for u in ups:
             L.append(f"  • {u['source']}: {u['before']:.2f} → {u['after']:.2f} ({u['outcome']}, {u['trade_id']})")
+    from . import weekly
+    theme = weekly.current_theme()
     L.append("")
+    L.append("THIS WEEK'S THEME AND WATCHLIST")
+    if theme:
+        L.append(f"  Theme: {theme['theme']}")
+        L.append(f"  Why: {theme['rationale']}")
+        L.append(f"  Watchlist (entries allowed only from this list): {', '.join(theme['watchlist'])}")
+    else:
+        L.append("  No theme set yet, so no entries are allowed (fail closed).")
+    if today.weekday() == 4 or kind == "final":
+        L.append("")
+        L.append("WEEKLY SOURCE SCORECARD (trust moves after each closed trade)")
+        L += weekly.scorecard_lines()
     costs = g["cost_by_day"]
     yday = costs[-1] if costs else None
     total = sum(c["total_usd"] for c in costs)
