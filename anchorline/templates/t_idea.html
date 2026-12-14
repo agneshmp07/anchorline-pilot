@@ -41,6 +41,7 @@
       {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5D6670">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a></div>
       {% else %}<p style="font:13px var(--sans)"><a href="{{ t.source_url }}" target="_blank" rel="noopener">Original source ↗</a></p>{% endif %}
 
+      {% if t.thesis or sc %}
       <h4>2 · Why does this matter?</h4>
       <p>{{ sc.materiality_why if sc else 'Not assessed: the idea stopped before the AI wrote a thesis.' }}</p>
 
@@ -62,6 +63,10 @@
         <tr><td colspan="2" style="text-align:right"><b>Total</b></td><td class="sc" style="font-size:16px">{{ t.score_total }} / 100</td></tr>
       </table>{% else %}<p>No score: {{ 'the idea was stopped at ' ~ t.stage ~ ' before scoring.' if t.stage else 'not scored yet.' }}</p>{% endif %}
 
+      {% else %}
+      <h4>2–6 · Thesis and score</h4>
+      <p style="font:14px var(--sans);color:#5D6670">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
+      {% endif %}
       <h4>7 · Why was it accepted or rejected?</h4>
       <div class="verdict">
         {% if lab == 'Rejected' %}<b style="color:#B23B3B">Rejected at {{ t.stage or t.status }}.</b> {{ t.reject_reason }}

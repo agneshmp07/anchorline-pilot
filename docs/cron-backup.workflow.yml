@@ -1,7 +1,3 @@
-# Long-running trigger. One run loops for ~5.5 hours calling the app on the right cadence
-# (fast every 2 min, think every 3 min). Click "Run workflow" once to start it; the schedule below
-# queues a replacement every 30 minutes, and the concurrency group keeps only one loop running at a time.
-# Needs one repo secret: CRON_SECRET.
 name: cron-backup
 on:
   schedule:
@@ -25,6 +21,8 @@ jobs:
           while [ $SECONDS -lt $end ]; do
             if [ $((i % 2)) -eq 0 ]; then
               curl -sS -m 70 -o /dev/null -w "fast %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/fast" &
+            else
+              curl -sS -m 70 -o /dev/null -w "analyse %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/analyse" &
             fi
             if [ $((i % 3)) -eq 0 ]; then
               curl -sS -m 70 -o /dev/null -w "think %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/think" &
