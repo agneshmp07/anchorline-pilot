@@ -1,4 +1,7 @@
 {
+  "regions": [
+    "cle1"
+  ],
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
@@ -6,6 +9,9 @@
     }
   },
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index?__p=/$1" }
+    {
+      "source": "/(.*)",
+      "destination": "/api/index?__p=/$1"
+    }
   ]
-}
+}
