@@ -1,7 +1,8 @@
 """The two scheduled ticks. Both are safe to run concurrently or twice (claims + idempotent orders).
 
 fast tick (every 2 min):  inbox -> reconcile -> exits/guards -> entries -> snapshot -> report
-think tick (every 3-5 min): ingest news -> fetch filings -> triage -> analyse (bounded by time budget)
+think tick (every 3 min): ingest news -> fetch filings -> triage -> analyse what time is left
+analyse tick (every 2 min): analyse the newest candidates, several in parallel
 """
 from __future__ import annotations
 
@@ -104,4 +105,26 @@ def think_tick() -> dict:
         db.log_event("error", "step_analyse", str(e))
     res["seconds"] = round(time.time() - t0, 1)
     _record("think", started, res)
+    return res
+
+
+def analyse_tick(workers: int = 4) -> dict:
+    """Thesis + verification for the newest candidates. Separate from think so triage never starves it."""
+    from . import judge, llm
+    from .alpaca import Alpaca
+
+    s = settings()
+    t0 = time.time()
+    deadline = t0 + s.tick_budget_seconds
+    started = iso(now_utc())
+    res: dict = {}
+    try:
+        res["analyse"] = judge.analyse_candidates(Alpaca(), deadline, workers=workers)
+    except llm.BudgetExceeded as e:
+        res["budget"] = str(e)
+    except Exception as e:
+        res["analyse"] = f"ERROR {e}"
+        db.log_event("error", "step_analyse", str(e))
+    res["seconds"] = round(time.time() - t0, 1)
+    _record("analyse", started, res)
     return res

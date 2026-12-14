@@ -128,7 +128,7 @@ def family(request: Request, fid: str = "07"):
 def health():
     from . import db
 
-    beats = {j: db.kv_get(f"heartbeat:{j}") for j in ("fast", "think")}
+    beats = {j: db.kv_get(f"heartbeat:{j}") for j in ("fast", "think", "analyse")}
     ages = {}
     for j, b in beats.items():
         ages[j] = None if not b else round((now_utc() - parse_iso(b)).total_seconds() / 60, 1)
@@ -171,6 +171,14 @@ def admin_evals(request: Request, offset: int = 0, limit: int = 6):
     from evals.run_evals import run_slice
 
     return JSONResponse(run_slice(offset=offset, limit=min(limit, 8), workers=8))
+
+
+@app.api_route("/api/cron/analyse", methods=["GET", "POST"])
+def cron_analyse(request: Request):
+    _guard_cron(request)
+    from .jobs import analyse_tick
+
+    return JSONResponse(json.loads(json.dumps(analyse_tick(), default=str)))
 
 
 @app.api_route("/api/cron/think", methods=["GET", "POST"])

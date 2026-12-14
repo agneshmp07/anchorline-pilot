@@ -240,29 +240,51 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     return "proposed"
 
 
-def analyse_candidates(alp: Alpaca, deadline: float, per_call_seconds: float = 35) -> dict:
-    stats = {"proposed": 0, "rejected": 0, "retry": 0}
-    while time.time() + per_call_seconds < deadline:
+def _claim_newest_candidate():
+    for _ in range(5):
         c = db.one(select(db.news_items).where(db.news_items.c.status == "candidate")
                    .order_by(db.news_items.c.published_at.desc()).limit(1))
         if not c:
-            break
-        # atomic claim so two overlapping ticks never analyse the same item
+            return None
+        # atomic claim so overlapping ticks never analyse the same item
         if db.run(update(db.news_items).where(db.news_items.c.id == c["id"])
-                  .where(db.news_items.c.status == "candidate").values(status="claimed")) != 1:
-            continue
-        try:
-            res = analyse_one(alp, c)
-        except llm.BudgetExceeded:
-            _set_news(c["id"], status="candidate")
-            raise
-        except Exception as e:
-            res = "retry"
-            db.log_event("warn", "analyse_error", f"{c['id']}: {e}")
-        if res == "retry":
-            att = (c["attempts"] or 0) + 1
-            _set_news(c["id"], attempts=att, status="error" if att >= 3 else "candidate")
-        else:
-            _set_news(c["id"], status="analysed", status_reason=res)
-        stats[res] += 1
+                  .where(db.news_items.c.status == "candidate").values(status="claimed")) == 1:
+            return c
+    return None
+
+
+def _analyse_claimed(alp: Alpaca, c) -> str:
+    try:
+        res = analyse_one(alp, c)
+    except llm.BudgetExceeded:
+        _set_news(c["id"], status="candidate")
+        raise
+    except Exception as e:
+        res = "retry"
+        db.log_event("warn", "analyse_error", f"{c['id']}: {e}")
+    if res == "retry":
+        att = (c["attempts"] or 0) + 1
+        _set_news(c["id"], attempts=att, status="error" if att >= 3 else "candidate")
+    else:
+        _set_news(c["id"], status="analysed", status_reason=res)
+    return res
+
+
+def analyse_candidates(alp: Alpaca, deadline: float, per_call_seconds: float = 35, workers: int = 1) -> dict:
+    """Analyse the newest candidates in waves of `workers` parallel calls while a whole wave fits the budget."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    stats = {"proposed": 0, "rejected": 0, "retry": 0}
+    while time.time() + per_call_seconds < deadline:
+        wave = [c for c in (_claim_newest_candidate() for _ in range(max(1, workers))) if c]
+        if not wave:
+            break
+        with ThreadPoolExecutor(max_workers=len(wave)) as ex:
+            futures = [ex.submit(_analyse_claimed, alp, c) for c in wave]
+        errors = [f.exception() for f in futures if f.exception()]
+        for f in futures:
+            if not f.exception():
+                stats[f.result()] += 1
+        if errors:
+            raise errors[0]  # BudgetExceeded: the caller logs it
     return stats
