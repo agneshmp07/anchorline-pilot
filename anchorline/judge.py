@@ -17,7 +17,7 @@ from . import conditions as cmod
 from . import db, learning, llm
 from .alpaca import Alpaca
 from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
-from .news import check_url
+from .news import MAX_AGE_HOURS, check_url
 from .prompts import (PROMPT_VERSION, THESIS_SYSTEM, TRIAGE_SYSTEM, ThesisOut, TriageOut, total_score)
 from .textutil import html_to_text, quote_in_text, truncate
 from .timeutil import fmt_et, iso, now_et, now_utc, parse_iso
@@ -32,11 +32,36 @@ def _set_news(nid: str, **v) -> None:
 
 # ---------------- triage ----------------
 
-def triage_pending(deadline: float) -> int:
+def expire_stale() -> int:
+    """Queue items older than MAX_AGE_HOURS are no longer tradable news: take them out of the queue."""
+    cutoff = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
+    n = 0
+    for status in ("pending_triage", "candidate"):
+        n += db.run(update(db.news_items).where(db.news_items.c.status == status)
+                    .where(db.news_items.c.published_at < cutoff)
+                    .values(status="prefiltered_out", status_reason=f"stale (older than {MAX_AGE_HOURS}h) before {status}"))
+    return n
+
+
+def triage_pending(deadline: float, max_batches: int = 2) -> int:
+    """Newest first, so fresh news never waits behind a backlog. Runs a second batch if time allows."""
+    expire_stale()
+    total = 0
+    for _ in range(max_batches):
+        if time.time() > deadline - 25:
+            break
+        n = _triage_batch(deadline)
+        if n < 0:
+            break
+        total += n
+    return total
+
+
+def _triage_batch(deadline: float) -> int:
     pending = db.rows(select(db.news_items).where(db.news_items.c.status == "pending_triage")
-                      .order_by(db.news_items.c.published_at).limit(TRIAGE_BATCH))
+                      .order_by(db.news_items.c.published_at.desc()).limit(TRIAGE_BATCH))
     if not pending or time.time() > deadline:
-        return 0
+        return -1
     lines = []
     for r in pending:
         lines.append(json.dumps({
@@ -50,7 +75,7 @@ def triage_pending(deadline: float) -> int:
             att = (r["attempts"] or 0) + 1
             _set_news(r["id"], attempts=att, status="error" if att >= 3 else "pending_triage",
                       status_reason="triage model unavailable")
-        return 0
+        return -1
     by_id = {i.id: i for i in out.items}
     n = 0
     for r in pending:
