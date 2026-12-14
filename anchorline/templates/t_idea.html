@@ -3,7 +3,7 @@
 {% block body %}
 {% set c = g.cond %}{% set lab, cls = v.decision(t) %}{% set sc = t.scores %}
 <div class="ph1">
-  <div><div class="eyebrow"><a href="{{ link('/karthik/desk', w='pilot') }}" class="goldc">Investment Desk</a> / {{ 'Position file' if t.entry_filled_at else 'Opportunity memo' }}</div>
+  <div><div class="eyebrow"><a href="{{ link('/karthik/desk', w='pilot') }}" class="goldc">All trade ideas</a> / {{ 'Position file' if t.entry_filled_at else 'Opportunity memo' }}</div>
     <h1><span class="mono">{{ t.ticker }}</span> <span class="ink2" style="font-weight:400">{{ t.company or '' }}</span></h1>
     <div class="sub">{{ t.headline }}</div></div>
   <div style="display:flex;gap:8px;align-items:center"><span class="chip {{ cls }}" style="font-size:11px;padding:3px 10px">{{ lab }}</span>{% if t.score_total is not none %}<div class="ring" style="--p:{{ t.score_total }};--c:{{ 'var(--green)' if t.score_total >= c.min_score else 'var(--amber)' }}"><span>{{ t.score_total }}</span></div>{% endif %}</div>
@@ -32,7 +32,7 @@
 <div class="grid g12">
   <div class="c8">
     <article class="memo">
-      <div class="mh"><span>ANCHORLINE CAPITAL · RESEARCH MEMO</span><span>{{ t.id }}</span></div>
+      <div class="mh"><span>Research memo</span><span>{{ t.id }}</span></div>
       <h2>{{ t.ticker }}{% if t.company %} · {{ t.company }}{% endif %}</h2>
       <div style="font:13px var(--sans);color:#5D6670">{{ (t.event_type or 'event')|replace('_',' ')|capitalize }} · {{ t.source_name }} · published {{ t.published_txt }}{% if t.conditions_version %} · conditions v{{ t.conditions_version }}{% endif %}</div>
 
@@ -114,11 +114,11 @@ window.addEventListener('DOMContentLoaded',function(){
     document.getElementById('px-load').style.display='none';document.getElementById('px-note').textContent=d.note||'';
     var pts=d.points||[];if(!pts.length){document.getElementById('px').parentNode.style.display='none';document.getElementById('px-note').textContent='Price history unavailable: '+(d.note||'no bars returned')+'.';return;}
     function flat(v){return pts.map(function(){return v;});}
-    var ds=[{label:'Price',data:pts.map(function(p){return p.c;}),borderColor:'#A9B6C4',borderWidth:1.6,pointRadius:0,tension:.15}];
-    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:'#D5B779',borderWidth:1,borderDash:[4,3],pointRadius:0});
-    if(d.stop)ds.push({label:'Stop',data:flat(d.stop),borderColor:'#EF6464',borderWidth:1,borderDash:[4,3],pointRadius:0});
-    if(d.target)ds.push({label:'Target',data:flat(d.target),borderColor:'#23C98A',borderWidth:1,borderDash:[4,3],pointRadius:0});
-    if(d.exit)ds.push({label:'Exit',data:flat(d.exit),borderColor:'#42C6DC',borderWidth:1,borderDash:[2,2],pointRadius:0});
+    var ds=[{label:'Price',data:pts.map(function(p){return p.c;}),borderColor:'#4F5D6E',borderWidth:1.6,pointRadius:0,tension:.15}];
+    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:'#1F4FD8',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.stop)ds.push({label:'Stop',data:flat(d.stop),borderColor:'#C4382E',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.target)ds.push({label:'Target',data:flat(d.target),borderColor:'#0E8A5C',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.exit)ds.push({label:'Exit',data:flat(d.exit),borderColor:'#8C99AA',borderWidth:1,borderDash:[2,2],pointRadius:0});
     new Chart(document.getElementById('px'),{type:'line',data:{labels:pts.map(function(p){return p.t;}),datasets:ds},plugins:[alCrosshair],
       options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},y:{position:'right',ticks:{callback:function(v){return '$'+v.toFixed(2);}}}}}});
   }).catch(function(){document.getElementById('px-load').style.display='none';document.getElementById('px-note').textContent='Price history unavailable.';});

@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from anchorline import db, execution, judge, learning, weekly
-from anchorline.prompts import AdvocateOut, Scores, ThesisOut, WeeklyThemeOut
+from anchorline.prompts import AdvocateOut, Scores, ThesisOut, WatchItem, WeeklyThemeOut
 from anchorline.settings import reload
 from anchorline.timeutil import ET, iso, weekday_sessions
 
@@ -121,7 +121,7 @@ def fake_llm(purpose, kind, system, user, schema, **kw):
     """Answer by output schema, like the real model would."""
     if schema is WeeklyThemeOut:
         return WeeklyThemeOut(theme="Guidance raises in aerospace", rationale="Headlines show raised guidance.",
-                              watchlist=["ACME"]), 0.01
+                              watchlist=[WatchItem(ticker="acme", why="Acme raised guidance.")]), 0.01
     if schema is AdvocateOut:
         return AdvocateOut(case_for="Guidance raise is specific and sourced.",
                            case_against="Macro risk could reverse it.", verdict=ADVOCATE_VERDICT["verdict"]), 0.01
@@ -263,3 +263,12 @@ def test_watchlist_cleaning_and_week_key():
         "ACME", "BRK.B", "X"]
     assert len(weekly.clean_watchlist([f"Z{chr(65 + i)}" for i in range(20)])) == 10
     assert weekly.week_key(MONDAY) == "2026-W51"
+
+
+def test_theme_stores_a_reason_per_ticker(env):
+    db.run(db.kv.delete().where(db.kv.c.key == f"theme:{weekly.week_key(MONDAY)}"))
+    _candidate("alp:14", "https://example.com/g", "h14")
+    assert weekly.ensure_theme() == "set"
+    th = weekly.current_theme()
+    assert th["watchlist"] == ["ACME"] and th["why"] == {"ACME": "Acme raised guidance."}
+    assert weekly.ensure_theme() == "exists"

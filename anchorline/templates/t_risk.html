@@ -3,7 +3,7 @@
 {% block body %}
 {% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
 <div class="ph1">
-  <div><div class="eyebrow">Risk &amp; Compliance · conditions v{{ g.cond_version }}</div><h1>CAPITAL PROTECTION CENTRE</h1>
+  <div><div class="eyebrow">Rules version {{ g.cond_version }}</div><h1>Safety rules</h1>
     <div class="sub">The committee's control framework as code enforces it. Configured limits, live measurements and actual triggered events are shown separately.</div></div>
   <div style="display:flex;gap:8px"><span class="chip {{ 'ok' if risk.kill == 'armed' else 'bad' }}" style="padding:4px 10px">KILL SWITCH · {{ risk.kill|upper }}</span><span class="chip {{ 'ok' if p.breaches == 0 else 'bad' }}" style="padding:4px 10px">{{ p.breaches }} BREACHES SINCE START</span></div>
 </div>
@@ -55,7 +55,7 @@
 <div class="panel raised sim">
   <div class="hd"><h3>Risk scenario simulator</h3><div class="meta">what-if on this pilot's own history</div></div>
   <div class="bd">
-    <div class="banner" style="margin-bottom:12px">SIMULATION ONLY · NOTHING HERE CHANGES LIVE CONDITIONS OR PLACES ORDERS · LIVE RULES CHANGE ONLY BY AUTHENTICATED COMMITTEE EMAIL</div>
+    <div class="banner" style="margin-bottom:12px">Simulation only. Nothing here changes the live rules or places orders. · Live rules change only by an approved committee email.</div>
     <div class="grid g12">
       <div class="c6">
         <div class="row"><span>Minimum investment score</span><input type="range" id="s-score" min="50" max="95" step="1" value="{{ c.min_score }}"><b class="mono" id="v-score"></b></div>
@@ -78,7 +78,7 @@
   var snaps={{ g.curve|tojson_safe }};
   function $(i){return document.getElementById(i);}
   function money(v){return (v>=0?'+$':'−$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
-  function card(t,v,s,cls){return '<div style="background:var(--bg2);border:1px solid var(--line2);padding:10px 12px"><div class="mute" style="font-size:10px;letter-spacing:.14em;text-transform:uppercase">'+t+'</div><div class="mono '+(cls||'')+'" style="font-size:18px">'+v+'</div><div class="ink2" style="font-size:12px">'+s+'</div></div>';}
+  function card(t,v,s,cls){return '<div style="background:var(--soft);border-radius:12px;padding:12px 14px"><div class="mute" style="font-size:13px">'+t+'</div><div class="mono '+(cls||'')+'" style="font-size:18px">'+v+'</div><div class="ink2" style="font-size:12px">'+s+'</div></div>';}
   function run(){
     var sc=+$('s-score').value,ca=+$('s-cash').value,sz=+$('s-size').value,dy=+$('s-day').value,to=+$('s-tot').value;
     $('v-score').textContent=sc;$('v-cash').textContent=ca+'%';$('v-size').textContent=sz.toFixed(2)+'×';$('v-day').textContent='−'+dy+'%';$('v-tot').textContent='−'+to+'%';

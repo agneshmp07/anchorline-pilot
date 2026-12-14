@@ -151,7 +151,13 @@ def _data():
 
 @app.get("/", response_class=HTMLResponse)
 def landing(request: Request):
-    return templates.TemplateResponse(request, "landing.html", _ctx(request, fams=families()))
+    # the front door must always open (a link that does not open scores zero), so live numbers are optional
+    try:
+        g = _data()
+        live = {"g": g, **_story(g)}
+    except Exception:
+        live = {"g": None, "voyage": None, "clock": {}}
+    return templates.TemplateResponse(request, "landing.html", _ctx(request, fams=families(), **live))
 
 
 WINDOWS = {"24h": 24, "72h": 72, "7d": 168}
@@ -169,7 +175,7 @@ def _since(w: str) -> tuple[str, str]:
 
 def _term(request: Request, page: str, w: str = "24h", **kw):
     """Shared context for the investment-head terminal pages (read-only)."""
-    from . import views
+    from . import views, weekly
     from .report import gather
 
     w, since = _since(w)
@@ -181,7 +187,10 @@ def _term(request: Request, page: str, w: str = "24h", **kw):
     ctx = dict(g=g, page=page, w=w, since=since, beats=beats, llm=llm, flags=flags, risk=risk,
                clock=views.market_clock(), services=views.services(g, beats, llm),
                notes=views.notifications(g), countdown=views.countdown(g["cond"]),
-               fresh=views.freshness(g, beats), v=views, IST=IST, ET=ET, **kw)
+               fresh=views.freshness(g, beats), v=views, IST=IST, ET=ET, theme=weekly.current_theme(),
+               advocate_rejected=sum(1 for t in g["trades"] if t.get("stage") == "advocate" and (t.get("created_at") or "") >= since),
+               advocate_passed=sum(1 for t in g["trades"] if "Verdict: proceed" in (t.get("reason_text") or "") and (t.get("created_at") or "") >= since),
+               **kw)
     return _ctx(request, **ctx)
 
 
@@ -196,13 +205,17 @@ def karthik(request: Request, w: str = "24h"):
 
     _guard_view(request)
     ctx = _term(request, "command", w)
-    news_rows = views.news(ctx["since"], limit=200)
     ctx["funnel"] = views.funnel(ctx["since"])
     ctx["brief"] = views.briefing(ctx["g"], ctx["funnel"], ctx["clock"], ctx["risk"])
-    ctx["feed"] = views.activity(ctx["g"], news_rows, 40)
-    ctx["diary"] = views.diary(ctx["g"])
-    ctx["an"] = views.analytics(ctx["g"])
-    return templates.TemplateResponse(request, "t_command.html", ctx)
+    ctx["days"] = views.pilot_days()
+    f = {x["key"]: x["n"] for x in ctx["funnel"]}
+    ctx["steps_n"] = [f["collected"], f["relevant"], f["scored"], ctx["advocate_passed"], f["executed"]]
+    ctx["ribbon"] = views.ribbon(ctx["steps_n"])
+    try:
+        ctx["voyage"] = views.voyage(ctx["g"])
+    except Exception:  # the chart is optional; the page must still load
+        ctx["voyage"] = None
+    return templates.TemplateResponse(request, "overview.html", ctx)
 
 
 @app.get("/karthik/classic", response_class=HTMLResponse)
@@ -271,11 +284,12 @@ def k_committee(request: Request):
 
 @app.get("/karthik/performance", response_class=HTMLResponse)
 def k_performance(request: Request):
-    from . import views
+    from . import views, weekly
 
     _guard_view(request)
     ctx = _term(request, "performance", "pilot")
     ctx["an"] = views.analytics(ctx["g"])
+    ctx["week"] = weekly.week_counts()
     return templates.TemplateResponse(request, "t_performance.html", ctx)
 
 
@@ -333,6 +347,18 @@ def k_api_pulse(request: Request):
     return JSONResponse(json.loads(json.dumps({"clock": clock, "beats": beats, "now": now_utc()}, default=str)))
 
 
+def _story(g: dict) -> dict:
+    """What the owner and family pages share with the overview: the journey chart, the days and the risk read-out."""
+    from . import views
+
+    try:
+        voyage = views.voyage(g)
+    except Exception:  # the chart is optional; the page must still load
+        voyage = None
+    return {"voyage": voyage, "days": views.pilot_days(), "daybars": views.daily_bars(g), "clock": views.market_clock(),
+            "risk": views.risk_view(g, views.account_flags())}
+
+
 @app.get("/owner", response_class=HTMLResponse)
 def owner(request: Request):
     from . import views
@@ -346,7 +372,7 @@ def owner(request: Request):
     return templates.TemplateResponse(request, "owner.html", _ctx(
         request, g=g, jobs_ok_pct=(ok / len(jobs) * 100) if jobs else None, jobs_n=len(jobs),
         ai_total=sum(c["llm_usd"] for c in g["cost_by_day"]), services=views.services(g, beats, llm),
-        countdown=views.countdown(g["cond"])))
+        countdown=views.countdown(g["cond"]), **_story(g)))
 
 
 @app.get("/family", response_class=HTMLResponse)
@@ -356,7 +382,8 @@ def family(request: Request, fid: str = "07"):
     fam = next((f for f in families() if f["id"] == fid), None)
     if fam is None:
         raise HTTPException(status_code=404, detail="unknown family")
-    return templates.TemplateResponse(request, "family.html", _ctx(request, g=_data(), fam=fam))
+    g = _data()
+    return templates.TemplateResponse(request, "family.html", _ctx(request, g=g, fam=fam, **_story(g)))
 
 
 @app.get("/health")

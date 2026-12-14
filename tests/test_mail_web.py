@@ -140,3 +140,85 @@ def test_unknown_idea_404(client):
 def test_curve_api_falls_back_to_snapshots(client):
     d = client.get("/karthik/api/curve?range=1D").json()
     assert d["points"][0]["equity"] > 0 and d["points"][-1]["t"] == "Now"
+
+
+def test_command_page_shows_weekly_theme_and_reasons(client):
+    from anchorline import db, weekly
+    from anchorline.timeutil import now_et
+    db.kv_set(f"theme:{weekly.week_key(now_et().date())}",
+              {"theme": "Jet fuel squeezes airlines", "rationale": "Oil is up.", "watchlist": ["DAL"],
+               "why": {"DAL": "Fuel is a big share of Delta's costs."}})
+    from anchorline.timeutil import iso, now_utc
+    db.try_insert(db.trades, dict(id="T-NOSCORE", ticker="ZZZ", status="rejected", stage="precheck",
+                                  reject_reason="price below $5", created_at=iso(now_utc())))
+    r = client.get("/karthik")
+    assert r.status_code == 200, r.text[:300]  # an unscored rejection must not break sorting
+    html = r.text
+    assert "Jet fuel squeezes airlines" in html and "Fuel is a big share of Delta" in html
+    assert "Beat the devil" in html and "How a trade happens" in html
+
+
+
+def test_voyage_pins_trades_on_the_pilot_line():
+    from datetime import datetime
+    from anchorline import views
+    from anchorline.timeutil import ET, iso
+    d = views.pilot_days()[0]["d"]
+    at = lambda h, m: iso(datetime(d.year, d.month, d.day, h, m, tzinfo=ET))
+    g = {"curve": [], "spy_base": None, "account": {"equity": 100500.0},
+         "trades": [{"ticker": "ACME", "entry_filled_at": at(10, 0), "exit_filled_at": at(15, 0), "pnl_usd": -40.0,
+                     "entry_fill_px": 10.0, "exit_fill_px": 9.6}]}
+    v = views.voyage(g)
+    assert [p["kind"] for p in v["pins"]] == ["buy", "loss"] and v["pins"][1]["label"] == "-$40"
+    assert v["pins"][0]["x"] < v["pins"][1]["x"] < v["days"][1]["x"]
+    g["trades"].append({"ticker": "BETA", "entry_filled_at": at(10, 0), "exit_filled_at": at(15, 0), "pnl_usd": 90.0,
+                        "entry_fill_px": 5.0, "exit_fill_px": 5.9})
+    v = views.voyage(g)  # same-minute trades share one pin
+    assert [(p["kind"], p["label"]) for p in v["pins"]] == [("buy", "ACME, BETA"), ("win", "-$40 / +$90")]
+    r = views.ribbon([900, 40, 3, 0, 0])
+    assert len(r["points"].split()) == 20
+
+
+def test_owner_and_family_can_switch_back_to_the_main_dashboard(client):
+    for path in ("/owner", "/family/07"):
+        html = client.get(path).text
+        assert 'href="/karthik' in html and "Main dashboard" in html
+        assert 'href="/owner' in html and 'href="/family/07' in html
+
+
+def test_main_dashboard_switches_between_all_three_views(client):
+    for path in ("/karthik", "/karthik/portfolio"):
+        html = client.get(path).text
+        assert "Switch view" in html and 'href="/owner' in html and 'href="/family/07' in html
+
+
+def test_guided_tour_loads_once_per_page(client):
+    for path in ("/karthik", "/karthik/portfolio", "/owner", "/family/07"):
+        assert client.get(path).text.count("var PAGES=[") == 1, path
+
+
+def test_daily_bars_give_each_days_own_return(monkeypatch):
+    from datetime import date, datetime
+    from anchorline import views
+    from anchorline.timeutil import ET
+    d1, d2, d3 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
+    monkeypatch.setattr(views, "pilot_days", lambda: [{"d": d1}, {"d": d2}, {"d": d3}])
+    monkeypatch.setattr(views, "now_et", lambda: datetime(2026, 12, 15, 12, 0, tzinfo=ET))
+    monkeypatch.setattr(views, "settings", lambda: type("S", (), {"pilot_start_equity": 100000.0})())
+    g = {"curve": [{"day": "2026-12-14", "equity": 101000.0, "spy": 101.0}], "spy_base": 100.0,
+         "spy_now": 99.99, "account": {"equity": 99990.0}}
+    b = views.daily_bars(g)
+    assert [x["state"] for x in b] == ["past", "today", "next"]
+    assert round(b[0]["us"], 6) == 1.0 and round(b[0]["spy"], 6) == 1.0
+    assert round(b[1]["us"], 2) == -1.0 and round(b[1]["spy"], 2) == -1.0  # today is measured from yesterday's close
+    assert b[2]["us"] is None and b[2]["spy"] is None
+
+
+def test_front_door_opens_even_if_live_data_fails(client, monkeypatch):
+    from anchorline import web
+
+    def boom():
+        raise RuntimeError("broker down")
+    monkeypatch.setattr(web, "_data", boom)
+    r = client.get("/")
+    assert r.status_code == 200 and "Three views, one system" in r.text and 'href="/karthik' in r.text

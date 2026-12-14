@@ -247,6 +247,9 @@ def build_report(kind: str) -> tuple[str, str]:
         L.append(f"  Theme: {theme['theme']}")
         L.append(f"  Why: {theme['rationale']}")
         L.append(f"  Watchlist (entries allowed only from this list): {', '.join(theme['watchlist'])}")
+        for t, why in (theme.get("why") or {}).items():
+            if why:
+                L.append(f"    - {t}: {why}")
     else:
         L.append("  No theme set yet, so no entries are allowed (fail closed).")
     if today.weekday() == 4 or kind == "final":

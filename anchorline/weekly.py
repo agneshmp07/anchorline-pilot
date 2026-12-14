@@ -77,12 +77,16 @@ def ensure_theme() -> str:
         if out is None:
             db.release(f"theme:{week}")  # fail closed now, retry next tick
             return "model failed"
-        watchlist = clean_watchlist(out.watchlist)
+        why = {}
+        for item in out.watchlist:
+            why.setdefault((item.ticker or "").strip().upper(), item.why.strip())
+        watchlist = clean_watchlist([i.ticker for i in out.watchlist])
         if not watchlist:
             db.release(f"theme:{week}")
             return "empty watchlist"
         db.kv_set(_theme_key(week), {"theme": out.theme, "rationale": out.rationale,
-                                     "watchlist": watchlist, "created_at": iso(now_utc())})
+                                     "watchlist": watchlist,
+                                     "why": {t: why.get(t, "") for t in watchlist}, "created_at": iso(now_utc())})
         db.log_event("info", "weekly_theme", f"{week}: {out.theme} -> {', '.join(watchlist)}")
         return "set"
     except Exception:
@@ -90,14 +94,22 @@ def ensure_theme() -> str:
         raise
 
 
+def week_counts(days: int = LOOKBACK_DAYS) -> dict[str, dict]:
+    """Per source over the last `days`: win/loss/neutral counts and the net trust change."""
+    since = iso(now_utc() - timedelta(days=days))
+    updates = db.rows(select(db.trust_updates).where(db.trust_updates.c.created_at >= since)
+                      .order_by(db.trust_updates.c.created_at))
+    by_source: dict[str, dict] = {}
+    for u in updates:
+        c = by_source.setdefault(u["source"], {"win": 0, "loss": 0, "neutral": 0, "change": 0.0})
+        c[u["outcome"]] = c.get(u["outcome"], 0) + 1
+        c["change"] += u["after"] - u["before"]
+    return by_source
+
+
 def scorecard_lines(days: int = LOOKBACK_DAYS) -> list[str]:
     """Plain-text weekly section: trust per source and what changed this week."""
-    since = iso(now_utc() - timedelta(days=days))
-    updates = db.rows(select(db.trust_updates).where(db.trust_updates.c.created_at >= since))
-    by_source: dict[str, dict[str, int]] = {}
-    for u in updates:
-        counts = by_source.setdefault(u["source"], {"win": 0, "loss": 0, "neutral": 0})
-        counts[u["outcome"]] = counts.get(u["outcome"], 0) + 1
+    by_source = week_counts(days)
     lines: list[str] = []
     for r in sorted(learning.table(), key=lambda x: x["trust"], reverse=True):
         c = by_source.get(r["source"], {})

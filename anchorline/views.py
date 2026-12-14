@@ -6,6 +6,7 @@ same tables the trading engine writes (and a few read-only Alpaca endpoints) and
 from __future__ import annotations
 
 import json
+import math
 import time as _time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -14,7 +15,7 @@ from sqlalchemy import func, select
 
 from . import db
 from .settings import settings
-from .timeutil import ET, IST, fmt_et, iso, now_utc, parse_iso, weekday_sessions
+from .timeutil import ET, IST, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
 _CACHE: dict[str, tuple[float, object]] = {}
 
@@ -268,7 +269,8 @@ def services(g: dict, beats: dict, llm: dict) -> list[dict]:
         {"name": "Gemini", "desc": f"{llm['calls']} calls · {llm['errors']} errors (24 h)",
          "state": "ok" if llm["last_ok"] and (not llm["last_err"] or llm["last_ok"]["id"] > llm["last_err"]["id"]) else ("warn" if llm["last_ok"] else "idle"),
          "at": parse_iso(llm["last_ok"]["at"]) if llm["last_ok"] else None},
-        {"name": "Neon database", "desc": "Single source of truth", "state": "ok", "at": g["now"]},
+        {"name": "Neon database" if settings().database_url.startswith("postgres") else "Local database",
+         "desc": "Single source of truth", "state": "ok", "at": g["now"]},
         {"name": "Email (Gmail)", "desc": "Reports and committee inbox",
          "state": "warn" if last_report_err and (not last_report or last_report_err["at"] > last_report["at"]) else "ok",
          "at": parse_iso(last_report["at"]) if last_report else None},
@@ -554,7 +556,7 @@ def curve(range_: str) -> dict:
                         j += 1
                     sp = spy[keys[j]] if keys and keys[j] <= ts + 300 else None
                     first_spy = first_spy or sp
-                    out.append({"t": datetime.fromtimestamp(ts, tz=ET).strftime("%a %d %b %H:%M ET"),
+                    out.append({"t": datetime.fromtimestamp(ts, tz=ET).strftime("%a %d %b %H:%M ET"), "ts": ts,
                                 "equity": round(e, 2), "spy": sp})
                 base_e = out[0]["equity"]
                 for o in out:
@@ -595,3 +597,141 @@ def bars_for_trade(t: dict) -> dict:
     pts = [{"t": parse_iso(b["t"]).astimezone(ET).strftime("%d %b %H:%M"), "c": b["c"]} for b in bars]
     return {"points": pts, "entry": t.get("entry_fill_px"), "exit": t.get("exit_fill_px"), "stop": t.get("stop_px"),
             "target": t.get("target_px"), "note": "15-minute bars, US Eastern time (Alpaca market data)."}
+
+
+def pilot_days() -> list[dict]:
+    """Each pilot session with its state, for the overview's day tracker."""
+    s = settings()
+    today = now_utc().astimezone(ET).date()
+    return [{"d": d, "state": "past" if d < today else ("today" if d == today else "next")}
+            for d in weekday_sessions(s.pilot_start, s.pilot_end)]
+
+
+def voyage(g: dict, w: int = 1160, h: int = 230) -> dict | None:
+    """The whole pilot on one line: daily closes, today's intraday path, and a pin for every buy and sell."""
+    s = settings()
+    days = [d["d"] for d in pilot_days()]
+    if not days:
+        return None
+    dw = w / len(days)
+    base = s.pilot_start_equity
+    spy_base = g.get("spy_base")
+    today = now_et().date()
+
+    def x_of(dt):
+        e = dt.astimezone(ET)
+        if e.date() not in days:
+            return None
+        frac = min(max((e.hour * 60 + e.minute - 570) / 390, 0), 1)  # 09:30-16:00 ET
+        return round(days.index(e.date()) * dw + frac * dw, 1)
+
+    us, spy = [(0.0, base)], ([(0.0, base)] if spy_base else [])
+    snaps = {c["day"]: c for c in g.get("curve") or []}
+    for i, d in enumerate(days):
+        c = snaps.get(d.isoformat())
+        if d < today and c:
+            us.append(((i + 1) * dw, c["equity"]))
+            if spy_base and c.get("spy"):
+                spy.append(((i + 1) * dw, c["spy"] / spy_base * base))
+    if today in days:
+        try:
+            pts = curve("1D")["points"]
+        except Exception:  # broker history is optional; the live point below still draws today
+            pts = []
+        for p in pts:
+            x = x_of(datetime.fromtimestamp(p["ts"], tz=ET)) if p.get("ts") else None
+            if x is not None:
+                us.append((x, p["equity"]))
+                if spy_base and p.get("spy"):
+                    spy.append((x, p["spy"] / spy_base * base))
+        x_now = x_of(now_utc())
+        if x_now is not None and x_now > us[-1][0]:
+            us.append((x_now, g["account"]["equity"]))
+            if spy_base and g.get("spy_now"):
+                spy.append((x_now, g["spy_now"] / spy_base * base))
+    us.sort()
+    spy.sort()
+    vals = [v for _, v in us + spy]
+    lo, hi = min(vals), max(vals)
+    pad = max((hi - lo) * 0.18, base * 0.002)
+    lo, hi = lo - pad, hi + pad
+
+    def y(v):
+        return round(h - (v - lo) / (hi - lo) * h, 1)
+
+    def path(pts):
+        return "M" + " L".join(f"{x},{y(v)}" for x, v in pts) if len(pts) > 1 else ""
+
+    def y_at(x):
+        for (x0, v0), (x1, v1) in zip(us, us[1:]):
+            if x0 <= x <= x1:
+                return y(v0 + (v1 - v0) * ((x - x0) / (x1 - x0) if x1 > x0 else 0))
+        return y(us[-1][1])
+
+    pins = []
+    for t in g.get("trades") or []:
+        for when, kind in ((t.get("entry_filled_at"), "buy"), (t.get("exit_filled_at"), "sell")):
+            x = x_of(parse_iso(when)) if when else None
+            if x is None:
+                continue
+            pnl = t.get("pnl_usd") or 0
+            label = t["ticker"] if kind == "buy" else f"{'+' if pnl >= 0 else '-'}${abs(pnl):,.0f}"
+            title = (f"Bought {t['ticker']} at ${t.get('entry_fill_px') or 0:,.2f}" if kind == "buy"
+                     else f"Sold {t['ticker']} at ${t.get('exit_fill_px') or 0:,.2f}, {label}")
+            pins.append({"x": x, "kind": kind, "pnl": pnl, "label": label, "title": title})
+    # trades at (nearly) the same moment share one pin, so labels never collide
+    grouped = []
+    for pin in sorted(pins, key=lambda q: (q["kind"], q["x"])):
+        last = grouped[-1] if grouped else None
+        if last and last["kind"] == pin["kind"] and pin["x"] - last["x"] < 18:
+            last["labels"].append(pin["label"])
+            last["titles"].append(pin["title"])
+            last["pnl"] += pin["pnl"]
+        else:
+            grouped.append({"x": pin["x"], "kind": pin["kind"], "pnl": pin["pnl"], "labels": [pin["label"]], "titles": [pin["title"]]})
+    pins = [{"x": q["x"], "y": y_at(q["x"]), "label": ", ".join(q["labels"]) if q["kind"] == "buy" else " / ".join(q["labels"]),
+             "kind": "buy" if q["kind"] == "buy" else ("win" if q["pnl"] >= 0 else "loss"), "title": "; ".join(q["titles"])}
+            for q in sorted(grouped, key=lambda q: q["x"])]
+    area = path(us) + f" L{us[-1][0]},{h} L0,{h} Z" if len(us) > 1 else ""
+    return {"w": w, "h": h, "us": path(us), "spy": path(spy), "area": area, "base_y": y(base), "pins": pins,
+            "end": {"x": us[-1][0], "y": y(us[-1][1])},
+            "days": [{"x": round(i * dw, 1), "w": round(dw, 1), "d": d,
+                      "state": "past" if d < today else ("today" if d == today else "next")} for i, d in enumerate(days)]}
+
+
+def ribbon(counts: list[int], w: int = 1160, h: int = 120) -> dict:
+    """A narrowing band through the five steps; heights on a log scale so 900 and 2 both stay visible."""
+    top = max(max(counts), 1)
+    cw = w / len(counts)
+    hs = [max(5.0, h * math.log10(c + 1) / math.log10(top + 1)) if c else 2.0 for c in counts]
+    upper, lower = [], []
+    for i, hh in enumerate(hs):
+        x0, x1 = i * cw + cw * 0.18, (i + 1) * cw - cw * 0.18
+        upper += [(x0, (h - hh) / 2), (x1, (h - hh) / 2)]
+        lower += [(x0, (h + hh) / 2), (x1, (h + hh) / 2)]
+    pts = upper + lower[::-1]
+    return {"w": w, "h": h, "points": " ".join(f"{round(x, 1)},{round(v, 1)}" for x, v in pts),
+            "cw": round(cw, 1), "hs": [round(x, 1) for x in hs], "counts": counts}
+
+
+def daily_bars(g: dict) -> list[dict]:
+    """Each pilot day's own return for us and for the S&P 500, so the owner sees how every day went."""
+    s = settings()
+    today = now_et().date()
+    snaps = {c["day"]: c for c in g.get("curve") or []}
+    prev_eq, prev_spy = s.pilot_start_equity, g.get("spy_base")
+    out = []
+    for d in [x["d"] for x in pilot_days()]:
+        row = {"d": d, "state": "past" if d < today else ("today" if d == today else "next"), "us": None, "spy": None}
+        c = snaps.get(d.isoformat())
+        eq, spy = (c["equity"], c.get("spy")) if d < today and c else (None, None)
+        if d == today:
+            eq, spy = g["account"]["equity"], g.get("spy_now")
+        if eq is not None and prev_eq:
+            row["us"] = (eq / prev_eq - 1) * 100
+            prev_eq = eq
+        if spy and prev_spy:
+            row["spy"] = (spy / prev_spy - 1) * 100
+            prev_spy = spy
+        out.append(row)
+    return out
