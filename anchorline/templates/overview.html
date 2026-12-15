@@ -23,7 +23,7 @@
         <div class="kicker">
           {% if brief.attention %}<span class="state att"><i></i>Needs a look</span>{% else %}<span class="state"><i></i>All systems running</span>{% endif %}
           <span>Paper money, real prices</span>
-          <span>{% if todays %}Trading day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
+          <span>{% if todays %}Trading day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{{ ', live now' if todays[0].when == 'live' else ', opens 8 pm IST' }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
         </div>
         {% if p.open == 0 and p.completed == 0 %}
           <h1 class="headline" id="headline">No trades yet. All {{ a.equity|usd0 }} is safe in cash.</h1>

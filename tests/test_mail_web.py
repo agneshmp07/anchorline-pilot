@@ -202,7 +202,8 @@ def test_daily_bars_give_each_days_own_return(monkeypatch):
     from anchorline import views
     from anchorline.timeutil import ET
     d1, d2, d3 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
-    monkeypatch.setattr(views, "pilot_days", lambda: [{"d": d1}, {"d": d2}, {"d": d3}])
+    monkeypatch.setattr(views, "pilot_days", lambda now=None: [{"d": d1, "state": "past"}, {"d": d2, "state": "today"},
+                                                               {"d": d3, "state": "next"}])
     monkeypatch.setattr(views, "now_et", lambda: datetime(2026, 12, 15, 12, 0, tzinfo=ET))
     monkeypatch.setattr(views, "settings", lambda: type("S", (), {"pilot_start_equity": 100000.0})())
     g = {"curve": [{"day": "2026-12-14", "equity": 101000.0, "spy": 101.0}], "spy_base": 100.0,
@@ -230,3 +231,17 @@ def test_favicon_served_and_linked_on_every_view(client):
         assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml") and "<svg" in r.text
     for path in ("/", "/karthik", "/karthik/portfolio", "/owner", "/family/07"):
         assert 'rel="icon" href="/favicon.svg"' in client.get(path).text, path
+
+
+def test_after_the_us_close_the_next_session_is_tonight(monkeypatch):
+    """Tue 10:00 IST is still Mon 23:30 in New York: Monday is done, Tuesday is tonight (the bug users saw)."""
+    from datetime import date, datetime
+    from anchorline import views
+    from anchorline.timeutil import ET, IST
+    monkeypatch.setattr(views, "settings", lambda: type("S", (), {"pilot_start": date(2026, 12, 14), "pilot_end": date(2026, 12, 18)})())
+    tue_morning_ist = datetime(2026, 12, 15, 10, 0, tzinfo=IST)
+    assert views.active_session(tue_morning_ist) == date(2026, 12, 15)
+    days = {d["d"].strftime("%a"): (d["state"], d["when"]) for d in views.pilot_days(tue_morning_ist)}
+    assert days["Mon"][0] == "past" and days["Tue"] == ("today", "tonight") and days["Wed"][0] == "next"
+    assert views.pilot_days(datetime(2026, 12, 15, 11, 0, tzinfo=ET))[1]["when"] == "live"  # Tue 11:00 ET, market open
+    assert views.active_session(datetime(2026, 12, 18, 16, 30, tzinfo=ET)) is None  # after the last close: pilot over

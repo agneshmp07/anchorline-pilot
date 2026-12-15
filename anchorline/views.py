@@ -95,13 +95,14 @@ def countdown(cond) -> dict:
     s = settings()
     today = now_utc().astimezone(ET).date()
     sessions = weekday_sessions(s.pilot_start, s.pilot_end)
-    left = [d for d in sessions if d > today]
-    in_progress = today in sessions
+    act = active_session()
+    left = [d for d in sessions if act and d > act]
+    in_progress = act is not None
     deadline = datetime.combine(s.pilot_end, datetime.strptime(cond.exit_sweep_et, "%H:%M").time(), ET)
     return {"total": len(sessions), "left_after_today": len(left), "today_is_session": in_progress,
-            "session_no": (sessions.index(today) + 1) if in_progress else None,
+            "session_no": (sessions.index(act) + 1) if in_progress else None,
             "deadline": deadline, "deadline_txt": f"{deadline:%a %d %b %H:%M} ET / {deadline.astimezone(IST):%H:%M} IST",
-            "started": today >= s.pilot_start, "ended": today > s.pilot_end}
+            "started": today >= s.pilot_start, "ended": act is None and today >= s.pilot_end}
 
 
 # ---------------- funnel ----------------
@@ -599,12 +600,31 @@ def bars_for_trade(t: dict) -> dict:
             "target": t.get("target_px"), "note": "15-minute bars, US Eastern time (Alpaca market data)."}
 
 
-def pilot_days() -> list[dict]:
-    """Each pilot session with its state, for the overview's day tracker."""
+def active_session(now: datetime | None = None) -> date | None:
+    """The session people mean by "today": the first pilot session that has not closed yet.
+
+    Readers are in India, where a US session opens at about 8 pm. After the US close (16:00 ET) the
+    finished session is history and the next one is "tonight", even while it is still that day in New York.
+    """
     s = settings()
-    today = now_utc().astimezone(ET).date()
-    return [{"d": d, "state": "past" if d < today else ("today" if d == today else "next")}
-            for d in weekday_sessions(s.pilot_start, s.pilot_end)]
+    now = (now or now_utc()).astimezone(ET)
+    for d in weekday_sessions(s.pilot_start, s.pilot_end):
+        if datetime.combine(d, datetime.min.time(), ET).replace(hour=16) > now:
+            return d
+    return None
+
+
+def pilot_days(now: datetime | None = None) -> list[dict]:
+    """Each pilot session with its state (past / today / next) and, for today, whether it is live or tonight."""
+    s = settings()
+    now = (now or now_utc()).astimezone(ET)
+    act = active_session(now)
+    out = []
+    for d in weekday_sessions(s.pilot_start, s.pilot_end):
+        state = "past" if act is None or d < act else ("today" if d == act else "next")
+        opens = datetime.combine(d, datetime.min.time(), ET).replace(hour=9, minute=30)
+        out.append({"d": d, "state": state, "when": "live" if state == "today" and now >= opens else "tonight"})
+    return out
 
 
 def voyage(g: dict, w: int = 1160, h: int = 230) -> dict | None:
@@ -695,8 +715,7 @@ def voyage(g: dict, w: int = 1160, h: int = 230) -> dict | None:
     area = path(us) + f" L{us[-1][0]},{h} L0,{h} Z" if len(us) > 1 else ""
     return {"w": w, "h": h, "us": path(us), "spy": path(spy), "area": area, "base_y": y(base), "pins": pins,
             "end": {"x": us[-1][0], "y": y(us[-1][1])},
-            "days": [{"x": round(i * dw, 1), "w": round(dw, 1), "d": d,
-                      "state": "past" if d < today else ("today" if d == today else "next")} for i, d in enumerate(days)]}
+            "days": [{"x": round(i * dw, 1), "w": round(dw, 1), **pd} for i, pd in enumerate(pilot_days())]}
 
 
 def ribbon(counts: list[int], w: int = 1160, h: int = 120) -> dict:
@@ -718,11 +737,12 @@ def daily_bars(g: dict) -> list[dict]:
     """Each pilot day's own return for us and for the S&P 500, so the owner sees how every day went."""
     s = settings()
     today = now_et().date()
+    states = {x["d"]: x["state"] for x in pilot_days(now_et())}
     snaps = {c["day"]: c for c in g.get("curve") or []}
     prev_eq, prev_spy = s.pilot_start_equity, g.get("spy_base")
     out = []
-    for d in [x["d"] for x in pilot_days()]:
-        row = {"d": d, "state": "past" if d < today else ("today" if d == today else "next"), "us": None, "spy": None}
+    for d in sorted(states):
+        row = {"d": d, "state": states.get(d, "next"), "us": None, "spy": None}
         c = snaps.get(d.isoformat())
         eq, spy = (c["equity"], c.get("spy")) if d < today and c else (None, None)
         if d == today:

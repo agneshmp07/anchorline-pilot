@@ -11,10 +11,10 @@ import re
 from sqlalchemy import select, update
 
 from . import conditions as cmod
-from . import db, llm, mailer
+from . import confirm, db, llm, mailer
 from .prompts import ANSWER_SYSTEM, EMAIL_SYSTEM, PROMPT_VERSION, AnswerOut, EmailOut
 from .settings import settings
-from .timeutil import fmt_both, iso, now_utc, parse_iso
+from .timeutil import ET, iso, now_et, now_utc, parse_iso
 
 
 OVERRIDE_RE = re.compile(
@@ -60,6 +60,21 @@ def facts_for_question() -> dict:
     }
 
 
+def _book() -> dict:
+    """The live portfolio as the rule-change reply needs it; empty if it cannot be read right now."""
+    try:
+        from .report import gather  # local import to avoid a cycle
+
+        g = gather(since_hours=24)
+        return {"cash_pct": g["account"]["cash_pct"],
+                "positions": [{"ticker": t["ticker"], "weight_pct": t.get("weight_pct") or 0, "sector": t.get("sector"),
+                               "entry_date": parse_iso(t["entry_filled_at"]).astimezone(ET).date()}
+                              for t in g["open"] if t.get("entry_filled_at")],
+                "waiting": [{"ticker": t["ticker"], "score": t.get("score_total") or 0} for t in g["waiting"]]}
+    except Exception:
+        return {}
+
+
 def _reply(e: dict, subject: str, text: str) -> None:
     mailer.send([e["from_addr"]], subject if subject.lower().startswith("re:") else f"Re: {subject}", text,
                 in_reply_to=e["id"], references=e.get("references"))
@@ -84,26 +99,10 @@ def handle(e: dict) -> dict:
         new_version = cmod.save(new, e["id"], out.interpretation, declined) if applied else version
         action.update(diff=diff, applied=applied, declined=declined, version=new_version,
                       interpretation=out.interpretation, ambiguous=out.ambiguous)
-        lines = [f"Received {fmt_both(parse_iso(e['received_at']))}.",
-                 f"In effect from {fmt_both(now_utc())} as conditions version {new_version}." if applied
-                 else "No settings were changed.",
-                 "", f"My reading: {out.interpretation}"]
-        if out.ambiguous:
-            lines.append("Your instruction could be read more than one way, so I applied the more cautious reading.")
-        if applied:
-            lines.append("")
-            lines.append("Applied:")
-            lines += [f"  - {k}: {json.dumps(v)}" for k, v in applied.items()]
-        if declined:
-            lines.append("")
-            lines.append("Not applied (outside the committee's fixed rules or not changeable by email):")
-            lines += [f"  - {k}: {why}" for k, why in declined.items()]
-        if "max_hold_sessions" in applied or "flatten_now" in applied:
-            lines.append("")
-            lines.append("This also applies to positions already open; affected ones are sold at the next exit check.")
-        lines += ["", "If I have misread you, reply to this email and I will apply the correction.",
-                  "", "— Anchorline news-driven pilot (paper account, automated)"]
-        _reply(e, e["subject"], "\n".join(lines))
+        effects = confirm.impact(cond, new, applied, _book(), now_et().date(), s.pilot_start, s.pilot_end) if applied else []
+        _reply(e, e["subject"], confirm.confirmation(
+            received_at=e["received_at"], effective_at=now_utc(), version=new_version, interpretation=out.interpretation,
+            ambiguous=out.ambiguous, old=cond, new=new, applied=applied, declined=declined, effects=effects))
         reply = True
         db.log_event("info", "conditions_changed", f"v{new_version}: {out.interpretation} | applied={applied} "
                      f"declined={declined}")
