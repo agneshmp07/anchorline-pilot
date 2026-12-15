@@ -218,20 +218,32 @@ def check_url(url: str) -> tuple[bool, str]:
 # ---------------- permanent copies of the news behind trades ----------------
 
 ARCHIVE_STATUSES = ("proposed", "submitting", "submitted", "open", "exiting", "closed")
-ARCHIVE_TRIES = 3
+ARCHIVE_TRIES = 5
 
 
 def archive_url(url: str) -> str | None:
-    """Save a public copy on the Internet Archive and return its link, or None if that failed.
+    """Return a permanent Internet Archive copy of `url`, saving one if needed; None if that failed.
 
-    Bounded to about 28 s so a slow archive can never push a job past the 60 s function limit.
+    Looks for an existing copy first (cheap, and finds saves that finished after an earlier timeout),
+    then asks for a new save. Bounded to about 45 s so a job stays inside the 60 s function limit.
     """
     import time
 
+    def lookup(c) -> str | None:
+        snap = ((c.get("https://archive.org/wayback/available", params={"url": url}, timeout=8).json()
+                 .get("archived_snapshots") or {}).get("closest") or {})
+        return snap.get("url") if snap.get("available") else None
+
     t0 = time.time()
     try:
-        with httpx.Client(timeout=20, follow_redirects=True,
+        with httpx.Client(timeout=30, follow_redirects=True,
                           headers={"User-Agent": "AnchorlinePilot/1.0 (paper-trading audit trail)"}) as c:
+            try:
+                found = lookup(c)
+                if found:
+                    return found
+            except Exception:
+                pass
             try:
                 r = c.get(f"https://web.archive.org/save/{url}")
                 loc = r.headers.get("content-location") or ""
@@ -240,12 +252,8 @@ def archive_url(url: str) -> str | None:
                 if "/web/" in str(r.url):
                     return str(r.url)
             except httpx.TimeoutException:
-                pass  # the save may still finish on their side; the lookup below can find it
-            if time.time() - t0 > 20:
-                return None
-            snap = ((c.get("https://archive.org/wayback/available", params={"url": url}, timeout=8).json()
-                     .get("archived_snapshots") or {}).get("closest") or {})
-            return snap.get("url") if snap.get("available") else None
+                pass  # the save usually completes on their side; the next attempt's lookup finds it
+            return lookup(c) if time.time() - t0 < 36 else None
     except Exception:
         return None
 
@@ -276,7 +284,7 @@ def archive_trades(deadline: float, limit: int = 1) -> dict:
             if not tried.get(t["id"], {}).get("url") and tried.get(t["id"], {}).get("tries", 0) < ARCHIVE_TRIES]
     saved = failed = 0
     for t in todo[:limit]:
-        if time.time() > deadline - 30:  # one save needs up to ~28 s
+        if time.time() > deadline - 46:  # one save needs up to ~45 s
             break
         url = archive_url(t["source_url"])
         prev = tried.get(t["id"], {})

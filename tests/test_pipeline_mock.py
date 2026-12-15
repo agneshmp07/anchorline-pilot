@@ -292,7 +292,7 @@ def test_news_links_get_a_permanent_copy_with_retries(env, monkeypatch):
     db.try_insert(db.trades, dict(id="T-REJ", ticker="BETA", status="rejected", source_url="https://example.com/b", created_at=iso(datetime.now(ET))))
     calls = []
     monkeypatch.setattr(news, "archive_url", lambda u: calls.append(u) or None)  # archive is down
-    for _ in range(4):
+    for _ in range(news.ARCHIVE_TRIES + 1):
         news.archive_trades(time.time() + 100)
     assert calls == ["https://example.com/a"] * news.ARCHIVE_TRIES  # rejected ideas skipped; gives up after 3 tries
     db.kv_set("archive:T-OK", {"url": None, "tries": 1})

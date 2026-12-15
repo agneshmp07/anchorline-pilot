@@ -71,10 +71,10 @@ def fast_tick() -> dict:
                 res["report"] = f"ERROR {e}"
                 db.log_event("error", "report_failed", str(e))
     # permanent copies of the news behind trades; only when the tick has time to spare
-    if time.time() - t0 < 15:
+    if time.time() - t0 < 12:
         from . import news
 
-        _step(res, "archive", news.archive_trades, t0 + settings().tick_budget_seconds)
+        _step(res, "archive", news.archive_trades, time.time() + 47)
     _record("fast", started, res)
     return res
 
