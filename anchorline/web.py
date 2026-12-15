@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from .settings import settings
@@ -147,6 +147,15 @@ def _data():
     from .report import gather
 
     return gather(since_hours=24)
+
+
+FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#0B1F3A"/><g fill="none" stroke="#FFC23D" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="15" r="5.2"/><path d="M32 20.2V52M21 31h22M12 40c2.6 8 10 12.5 20 12.5S49.4 48 52 40"/></g></svg>')
+
+
+@app.get("/favicon.svg", include_in_schema=False)
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(FAVICON_SVG, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/", response_class=HTMLResponse)

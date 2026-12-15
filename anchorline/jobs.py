@@ -38,6 +38,7 @@ def fast_tick() -> dict:
     from .alpaca import Alpaca
 
     started = iso(now_utc())
+    t0 = time.time()
     res: dict = {}
     _step(res, "inbox", inbox.process_inbox)
     try:
@@ -69,6 +70,11 @@ def fast_tick() -> dict:
                 db.release(name)  # retry next tick
                 res["report"] = f"ERROR {e}"
                 db.log_event("error", "report_failed", str(e))
+    # permanent copies of the news behind trades; only when the tick has time to spare
+    if time.time() - t0 < 15:
+        from . import news
+
+        _step(res, "archive", news.archive_trades, t0 + settings().tick_budget_seconds)
     _record("fast", started, res)
     return res
 

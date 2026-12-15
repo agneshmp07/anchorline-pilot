@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anchorline Capital · News-driven trading pilot</title>
 <meta name="description" content="An AI system that trades US stocks on company news inside an investment committee's rules. Paper money, real prices.">
@@ -17,7 +18,7 @@ body{background:var(--navy)}
 .hero2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:56px;align-items:center;padding:72px 0 64px}
 .eyebrow2{color:var(--foam);font-size:15px;margin-bottom:22px;display:flex;align-items:center;gap:10px}
 .eyebrow2::before{content:"";width:28px;height:2px;background:var(--signal);display:inline-block}
-.h-xl{font:800 clamp(44px,6.2vw,86px)/.98 var(--display);letter-spacing:-.045em;margin:0;max-width:12ch;text-wrap:balance}
+.h-xl{font:800 clamp(48px,7vw,104px)/.95 var(--display);letter-spacing:-.05em;margin:0;max-width:9ch;text-wrap:balance}
 .h-xl em{font-style:normal;color:var(--signal)}
 .lede2{color:var(--foam);font-size:19px;line-height:1.55;max-width:50ch;margin:26px 0 34px}
 .ctas{display:flex;gap:12px;flex-wrap:wrap}
@@ -61,7 +62,7 @@ body{background:var(--navy)}
 .door:hover .go svg{transform:translateX(4px)}
 
 .how{background:var(--paper);color:var(--ink);padding:76px 0 70px}
-.how h2{font:700 clamp(28px,3vw,38px)/1.1 var(--display);letter-spacing:-.03em;margin:0 0 10px}
+.how h2{font:700 clamp(28px,3vw,38px)/1.1 var(--display);letter-spacing:-.03em;margin:0 0 34px}
 .how .sp{margin-bottom:34px}
 .steps4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;counter-reset:s}
 .step4{padding:0 26px 0 0;margin-right:26px;border-right:1px solid var(--line)}
@@ -101,9 +102,8 @@ body{background:var(--navy)}
 
     <section class="hero2">
       <div>
-        <div class="eyebrow2">A family office in Coimbatore, 14 families</div>
-        <h1 class="h-xl">An AI analyst that trades on the news, <em>inside the rules.</em></h1>
-        <p class="lede2">Every trade starts from one specific news story, is argued against by a second AI, and is checked by code against the committee's limits. It runs unattended through the US night and explains itself every evening.</p>
+        <h1 class="h-xl">AI trading, <em>inside the rules.</em></h1>
+        <p class="lede2">Reads the news. Argues against itself. Never breaks a rule.</p>
         <div class="ctas">
           <a class="btn primary" href="{{ link('/karthik') }}">Open the main dashboard<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           <a class="btn ghost" href="#how">How it works</a>
@@ -127,32 +127,31 @@ body{background:var(--navy)}
           <div><b>{{ p.open }}</b><span>stocks held now</span></div>
           <div><b class="{{ 'upn' if p.breaches == 0 else 'downn' }}">{{ p.breaches }}</b><span>rule breaches</span></div>
         </div>
-        <div class="src">Read just now from the Alpaca paper account. Updated {{ now_txt }}.</div>
       </aside>
       {% endif %}
     </section>
 
-    <div class="doors-h"><h2>Three views, one system</h2><p>Each person sees what they need, in words they use. No login: every view opens from its link.</p></div>
+    <div class="doors-h"><h2>Three views, one system</h2></div>
     <nav class="doors" aria-label="Choose a view">
       <a class="door" href="{{ link('/karthik') }}">
         <div class="art"><span class="who">Investment head, Karthik</span>
           <svg viewBox="0 0 240 110" aria-hidden="true"><path d="M8,92 L60,80 L100,70 L130,52 L160,58 L190,34 L232,22" fill="none" stroke="#FFC23D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8,96 L60,94 L100,90 L130,84 L160,88 L190,80 L232,78" fill="none" stroke="#8DB4EA" stroke-width="2" stroke-dasharray="5 4" opacity=".8"/>
             <circle cx="60" cy="80" r="5" fill="#fff" stroke="#0B1F3A" stroke-width="2"/><circle cx="130" cy="52" r="5" fill="#53D9A2" stroke="#0B1F3A" stroke-width="2"/><circle cx="190" cy="34" r="5" fill="#fff" stroke="#0B1F3A" stroke-width="2"/><circle cx="232" cy="22" r="5" fill="#FFC23D"/></svg></div>
-        <div class="body"><h3>Main dashboard</h3><p>Every trade and the news behind it, the portfolio, the rules, email instructions and the daily running cost.</p>
+        <div class="body"><h3>Main dashboard</h3><p>Every trade, and why.</p>
           <span class="go">Open the dashboard<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </a>
       <a class="door" href="{{ link('/owner') }}">
         <div class="art"><span class="who">Owner, Mr Anand</span>
           <svg viewBox="0 0 240 110" aria-hidden="true"><line x1="6" x2="234" y1="70" y2="70" stroke="rgba(255,255,255,.25)" stroke-dasharray="4 4"/>
             {% for x, h1, h2 in [(20,30,18),(70,42,30),(120,58,16),(170,22,26),(210,46,34)] %}<rect x="{{ x }}" y="{{ 70 - h1 }}" width="14" height="{{ h1 }}" rx="3" fill="#FFC23D"/><rect x="{{ x + 17 }}" y="{{ 70 - h2 }}" width="14" height="{{ h2 }}" rx="3" fill="#8DB4EA" opacity=".85"/>{% endfor %}</svg></div>
-        <div class="body"><h3>Owner summary</h3><p>How the portfolio is doing overall: the result against the market, day by day, with the four numbers the committee will judge.</p>
+        <div class="body"><h3>Owner summary</h3><p>The result, day by day.</p>
           <span class="go">Open the summary<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </a>
       <a class="door" href="{{ link('/family/07') }}">
         <div class="art"><span class="who">Family point of contact</span>
           <svg viewBox="0 0 240 110" aria-hidden="true"><rect x="92" y="16" width="56" height="88" rx="16" fill="none" stroke="#C9D8EE" stroke-width="2.5"/><rect x="104" y="8" width="32" height="8" rx="3" fill="none" stroke="#C9D8EE" stroke-width="2.5"/>
             <path d="M94,52 C104,47 114,47 120,52 S136,57 146,52 V96 a8,8 0 0 1 -8,8 H102 a8,8 0 0 1 -8,-8 Z" fill="#FFC23D"/><line x1="84" x2="156" y1="62" y2="62" stroke="#fff" stroke-dasharray="4 4"/></svg></div>
-        <div class="body"><h3>Family view</h3><p>One family's share of the portfolio in plain words, what it owns and why, and the rules that protect it.</p>
+        <div class="body"><h3>Family view</h3><p>Your family's share, in plain words.</p>
           <span class="go">Open the family view<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </a>
     </nav>
@@ -162,12 +161,11 @@ body{background:var(--navy)}
 <section class="how" id="how" aria-labelledby="how-h">
   <div class="wrap">
     <h2 id="how-h">How it works</h2>
-    <p class="sp">Four steps, every few minutes, all night. Nobody at Anchorline has to be awake.</p>
     <div class="steps4">
-      <div class="step4"><div class="n">1</div><h3>Reads the news</h3><p>Company announcements and regulator filings, as they come out. Each source earns or loses trust over time.</p></div>
-      <div class="step4"><div class="n">2</div><h3>Builds and attacks a case</h3><p>The AI scores each story out of 100. A second AI argues against the trade, and it goes ahead only if the case survives.</p></div>
-      <div class="step4"><div class="n">3</div><h3>Code enforces the rules</h3><p>Plain code, not the AI, sizes every order and checks it against the committee's limits before it reaches the broker.</p></div>
-      <div class="step4"><div class="n">4</div><h3>Explains itself</h3><p>An email every evening: what was bought or sold, why, and what happened to earlier trades. Rules change only by an approved email.</p></div>
+      <div class="step4"><div class="n">1</div><h3>Reads the news</h3><p>Filings and announcements, as they land.</p></div>
+      <div class="step4"><div class="n">2</div><h3>Argues both sides</h3><p>A second AI tries to talk it out of every trade.</p></div>
+      <div class="step4"><div class="n">3</div><h3>Code enforces the rules</h3><p>The AI can't override a limit.</p></div>
+      <div class="step4"><div class="n">4</div><h3>Reports every evening</h3><p>One email: what, why, and what's next.</p></div>
     </div>
     {% if c %}
     <div class="rules3">
@@ -178,7 +176,7 @@ body{background:var(--navy)}
     </div>{% endif %}
   </div>
 </section>
-<footer class="foot"><div class="wrap"><span>A learning exercise with paper money at real prices. Not investment advice.</span><span>Anchorline Capital pilot, {{ pilot_start.strftime('%d %b') }} to {{ pilot_end.strftime('%d %b %Y') }}</span></div></footer>
+<footer class="foot"><div class="wrap"><span>Paper money, real prices. Not investment advice.</span></div></footer>
 {% include "_ov_js.html" %}
 </body>
 </html>

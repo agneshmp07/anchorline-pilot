@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ fam.name }} · Anchorline</title>
@@ -95,7 +96,7 @@
         <div class="hold-top"><div><div class="hold-n">{{ t.company or t.ticker }}</div><span class="tkchip">{{ t.ticker }}</span></div>
           <div class="hold-v"><b>{{ ((t.market_value or 0) * share)|money }}</b><span class="{{ 'up' if u >= 0 else 'down' }}">{{ t.unrealized_pct|pct }} so far</span></div></div>
         <p>{{ t.thesis }}</p>
-        <a href="{{ t.source_url }}" target="_blank" rel="noopener">Read the news story</a>
+        <span><a href="{{ t.source_url }}" target="_blank" rel="noopener">Read the news story</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">saved copy</a>{% endif %}</span>
       </article>{% endfor %}
       <article class="hold cash">
         <div class="hold-top"><div><div class="hold-n">Cash</div><span class="tkchip">Reserve</span></div><div class="hold-v"><b>{{ (a.cash * share)|money }}</b><span>{{ '%.0f'|format(a.cash_pct) }}% of your share</span></div></div>

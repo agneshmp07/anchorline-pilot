@@ -283,3 +283,20 @@ def test_theme_stores_a_reason_per_ticker(env):
     th = weekly.current_theme()
     assert th["watchlist"] == ["ACME"] and th["why"] == {"ACME": "Acme raised guidance."}
     assert weekly.ensure_theme() == "exists"
+
+
+def test_news_links_get_a_permanent_copy_with_retries(env, monkeypatch):
+    from anchorline import news
+    from anchorline.report import gather
+    db.try_insert(db.trades, dict(id="T-OK", ticker="ACME", status="open", source_url="https://example.com/a", created_at=iso(datetime.now(ET))))
+    db.try_insert(db.trades, dict(id="T-REJ", ticker="BETA", status="rejected", source_url="https://example.com/b", created_at=iso(datetime.now(ET))))
+    calls = []
+    monkeypatch.setattr(news, "archive_url", lambda u: calls.append(u) or None)  # archive is down
+    for _ in range(4):
+        news.archive_trades(time.time() + 100)
+    assert calls == ["https://example.com/a"] * news.ARCHIVE_TRIES  # rejected ideas skipped; gives up after 3 tries
+    db.kv_set("archive:T-OK", {"url": None, "tries": 1})
+    monkeypatch.setattr(news, "archive_url", lambda u: "https://web.archive.org/web/2026/" + u)
+    assert news.archive_trades(time.time() + 100)["saved"] == 1
+    t = next(x for x in gather(since_hours=24)["trades"] if x["id"] == "T-OK")
+    assert t["archive_url"] == "https://web.archive.org/web/2026/https://example.com/a"

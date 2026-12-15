@@ -213,3 +213,73 @@ def check_url(url: str) -> tuple[bool, str]:
         return False, f"HTTP {r.status_code}"
     except Exception as e:
         return False, f"unreachable: {e.__class__.__name__}"
+
+
+# ---------------- permanent copies of the news behind trades ----------------
+
+ARCHIVE_STATUSES = ("proposed", "submitting", "submitted", "open", "exiting", "closed")
+ARCHIVE_TRIES = 3
+
+
+def archive_url(url: str) -> str | None:
+    """Save a public copy on the Internet Archive and return its link, or None if that failed.
+
+    Bounded to about 28 s so a slow archive can never push a job past the 60 s function limit.
+    """
+    import time
+
+    t0 = time.time()
+    try:
+        with httpx.Client(timeout=20, follow_redirects=True,
+                          headers={"User-Agent": "AnchorlinePilot/1.0 (paper-trading audit trail)"}) as c:
+            try:
+                r = c.get(f"https://web.archive.org/save/{url}")
+                loc = r.headers.get("content-location") or ""
+                if loc.startswith("/web/"):
+                    return "https://web.archive.org" + loc
+                if "/web/" in str(r.url):
+                    return str(r.url)
+            except httpx.TimeoutException:
+                pass  # the save may still finish on their side; the lookup below can find it
+            if time.time() - t0 > 20:
+                return None
+            snap = ((c.get("https://archive.org/wayback/available", params={"url": url}, timeout=8).json()
+                     .get("archived_snapshots") or {}).get("closest") or {})
+            return snap.get("url") if snap.get("available") else None
+    except Exception:
+        return None
+
+
+def archive_map() -> dict[str, str]:
+    """trade id -> permanent copy of its news link, for every trade archived so far."""
+    out = {}
+    for r in db.rows(select(db.kv.c.key, db.kv.c.value).where(db.kv.c.key.like("archive:%"))):
+        try:
+            url = json.loads(r["value"]).get("url")
+        except Exception:
+            url = None
+        if url:
+            out[r["key"][len("archive:"):]] = url
+    return out
+
+
+def archive_trades(deadline: float, limit: int = 1) -> dict:
+    """Archive the news link of every trade the system acted on, a few per tick, retrying failures."""
+    import time
+
+    tried = {r["key"][len("archive:"):]: json.loads(r["value"]) for r in
+             db.rows(select(db.kv.c.key, db.kv.c.value).where(db.kv.c.key.like("archive:%")))}
+    todo = [t for t in db.rows(select(db.trades.c.id, db.trades.c.source_url)
+                                .where(db.trades.c.status.in_(ARCHIVE_STATUSES))
+                                .where(db.trades.c.source_url.is_not(None))
+                                .order_by(db.trades.c.created_at.desc()))
+            if not tried.get(t["id"], {}).get("url") and tried.get(t["id"], {}).get("tries", 0) < ARCHIVE_TRIES]
+    saved = failed = 0
+    for t in todo[:limit]:
+        if time.time() > deadline - 30:  # one save needs up to ~28 s
+            break
+        url = archive_url(t["source_url"])
+        prev = tried.get(t["id"], {})
+        db.kv_set(f"archive:{t['id']}", {"url": url, "tries": prev.get("tries", 0) + 1, "at": iso(now_utc())})
+        saved, failed = (saved + 1, failed) if url else (saved, failed + 1)
+    return {"saved": saved, "failed": failed, "waiting": max(0, len(todo) - saved - failed)}

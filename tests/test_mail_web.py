@@ -222,3 +222,11 @@ def test_front_door_opens_even_if_live_data_fails(client, monkeypatch):
     monkeypatch.setattr(web, "_data", boom)
     r = client.get("/")
     assert r.status_code == 200 and "Three views, one system" in r.text and 'href="/karthik' in r.text
+
+
+def test_favicon_served_and_linked_on_every_view(client):
+    for path in ("/favicon.svg", "/favicon.ico"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml") and "<svg" in r.text
+    for path in ("/", "/karthik", "/karthik/portfolio", "/owner", "/family/07"):
+        assert 'rel="icon" href="/favicon.svg"' in client.get(path).text, path

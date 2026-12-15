@@ -78,7 +78,12 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
     account["pilot_pnl"] = eq - s.pilot_start_equity
     account["pilot_ret_pct"] = (eq / s.pilot_start_equity - 1) * 100
 
+    from .news import archive_map
+
+    archived = archive_map()
     trades = [_trade_view(t) for t in db.rows(select(db.trades).order_by(db.trades.c.created_at))]
+    for t in trades:
+        t["archive_url"] = archived.get(t["id"])
     closed_all = [t for t in trades if t["status"] == "closed"]
     open_ = []
     for t in trades:
@@ -189,6 +194,8 @@ def build_report(kind: str) -> tuple[str, str]:
             L.append(f"  • {t['ticker']} — {t['qty']} sh @ {_money(t['entry_fill_px'])} ({t['size_pct']:.1f}% of portfolio), "
                      f"{t['entry_at_txt']}; sell by {t['exit_deadline']} 15:30 ET")
             L.append(f"    Why: {t['reason_text']}")
+            if t.get("archive_url"):
+                L.append(f"    Permanent copy of the news: {t['archive_url']}")
     else:
         L.append("  Nothing bought.")
     L.append("")
