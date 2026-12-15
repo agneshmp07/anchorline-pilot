@@ -300,3 +300,19 @@ def test_news_links_get_a_permanent_copy_with_retries(env, monkeypatch):
     assert news.archive_trades(time.time() + 100)["saved"] == 1
     t = next(x for x in gather(since_hours=24)["trades"] if x["id"] == "T-OK")
     assert t["archive_url"] == "https://web.archive.org/web/2026/https://example.com/a"
+
+
+def test_watchdog_emails_once_an_hour_when_a_job_goes_quiet(env, monkeypatch):
+    from datetime import timedelta
+    from anchorline import mailer, watchdog
+    from anchorline.timeutil import now_utc
+    sent = []
+    monkeypatch.setattr(mailer, "send", lambda to, subject, text, **kw: sent.append((to, subject, text)))
+    db.kv_set("heartbeat:think", iso(now_utc() - timedelta(minutes=40)))
+    db.kv_set("heartbeat:analyse", iso(now_utc() - timedelta(minutes=1)))
+    r = watchdog.check_jobs()
+    assert r["stale"] == {"think": 40} and r["alerted"] and len(sent) == 1
+    assert "think job (reading news) has not run for 40 minutes" in sent[0][2] and "stop-loss" in sent[0][2]
+    assert watchdog.check_jobs()["alerted"] is False and len(sent) == 1  # quiet for the rest of the hour
+    db.kv_set("heartbeat:think", iso(now_utc()))
+    assert watchdog.check_jobs() == {"stale": {}, "alerted": False}

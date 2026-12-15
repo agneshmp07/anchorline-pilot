@@ -70,6 +70,9 @@ def fast_tick() -> dict:
                 db.release(name)  # retry next tick
                 res["report"] = f"ERROR {e}"
                 db.log_event("error", "report_failed", str(e))
+    from . import watchdog
+
+    _step(res, "watchdog", watchdog.check_jobs)
     # permanent copies of the news behind trades; only when the tick has time to spare
     if time.time() - t0 < 12:
         from . import news

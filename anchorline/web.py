@@ -414,6 +414,20 @@ def cron_fast(request: Request):
     return JSONResponse(json.loads(json.dumps(fast_tick(), default=str)))
 
 
+@app.post("/api/cron/alert")
+async def cron_alert(request: Request):
+    """Called by the outside watchdog (GitHub Actions) to email an alert. Secret-protected, rate-limited."""
+    _guard_cron(request)
+    from . import watchdog
+
+    body = await request.json()
+    kind = str(body.get("kind") or "outside")[:40]
+    message = str(body.get("message") or "").strip()[:500]
+    if not message:
+        raise HTTPException(status_code=400, detail="message required")
+    return JSONResponse({"sent": watchdog.alert(kind, message)})
+
+
 @app.get("/api/admin/check")
 def admin_check(request: Request, send_test: int = 0):
     """Same checks as scripts/check_setup.py, run with the deployed keys. Secret-protected; returns no secrets."""

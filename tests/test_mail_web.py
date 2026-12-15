@@ -245,3 +245,8 @@ def test_after_the_us_close_the_next_session_is_tonight(monkeypatch):
     assert days["Mon"][0] == "past" and days["Tue"] == ("today", "tonight") and days["Wed"][0] == "next"
     assert views.pilot_days(datetime(2026, 12, 15, 11, 0, tzinfo=ET))[1]["when"] == "live"  # Tue 11:00 ET, market open
     assert views.active_session(datetime(2026, 12, 18, 16, 30, tzinfo=ET)) is None  # after the last close: pilot over
+
+
+def test_alert_endpoint_needs_the_cron_secret(client):
+    r = client.post("/api/cron/alert", json={"kind": "x", "message": "test"})
+    assert r.status_code in (401, 403)
