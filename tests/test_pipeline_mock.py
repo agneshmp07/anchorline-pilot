@@ -222,22 +222,33 @@ def _candidate(news_id, url, content_hash):
                                   "ticker": "ACME", "event_type": "guidance_raise", "attempts": 0})
 
 
-def test_ticker_off_this_weeks_watchlist_is_rejected(env):
+def test_ticker_off_this_weeks_watchlist_needs_a_higher_score(env):
     db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
               {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
     _candidate("alp:10", "https://example.com/c", "h10")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    assert t["status"] == "rejected" and "not on this week's watchlist" in t["reject_reason"]
+    # the fake thesis scores 68: enough on the list (65), not off it (75)
+    assert t["status"] == "rejected" and t["stage"] == "score"
+    assert "off this week's watchlist, so it needs 75 instead of 65" in t["reject_reason"]
 
 
-def test_no_theme_fails_closed(env):
-    db.kv_set(f"theme:{weekly.week_key(MONDAY)}", None)
+def test_off_list_idea_still_trades_when_it_clears_the_higher_bar(env, monkeypatch):
+    monkeypatch.setattr(weekly, "OFF_LIST_EXTRA_SCORE", 3)  # bar 68 = the fake thesis score
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
+              {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
+    _candidate("alp:15", "https://example.com/h", "h15")
+    judge.analyse_candidates(env, time.time() + 100)
+    t = db.rows(db.trades.select())[0]
+    assert t["status"] == "proposed" and "off the watchlist; bar 68" in t["reason_text"]
+
+
+def test_no_theme_yet_means_every_idea_needs_the_higher_score(env):
     db.run(db.kv.delete().where(db.kv.c.key == f"theme:{weekly.week_key(MONDAY)}"))
     _candidate("alp:11", "https://example.com/d", "h11")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    assert t["status"] == "rejected" and "fail closed" in t["reject_reason"]
+    assert t["status"] == "rejected" and t["stage"] == "score" and "needs 75" in t["reject_reason"]
 
 
 def test_devils_advocate_can_stop_a_trade(env, monkeypatch):
@@ -254,7 +265,7 @@ def test_proposal_carries_theme_and_advocate_case(env):
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
     assert t["status"] == "proposed"
-    assert "Weekly theme: Guidance raises in aerospace" in t["reason_text"]
+    assert "Weekly theme: Guidance raises in aerospace (on the watchlist; bar 65)" in t["reason_text"]
     assert "Devil's advocate FOR:" in t["reason_text"] and "Verdict: proceed" in t["reason_text"]
 
 

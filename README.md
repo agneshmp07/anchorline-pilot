@@ -31,7 +31,7 @@ news             ┘                                                     │
 | Written, checkable reason | `trades.reason_text`: event, source, time, verbatim quote, link, rubric scores, trust |
 | Follow condition changes by email | `inbox.py`: sender authentication, model maps the email to a settings change, code validates it against the hard limits, saves a new version and sends a confirmation reply |
 | Learn which sources mislead | `learning.py`: bounded Beta trust per source, updated from return against SPY, which scales position size |
-| One theme and watchlist per week | `weekly.py`: the model picks one theme and up to 10 tickers once per ISO week. `judge.py` rejects any ticker off the list, and fails closed if no theme exists. |
+| One theme and watchlist per week | `weekly.py`: the model picks one theme and up to 10 tickers once per ISO week. `judge.py` asks a higher score (+10) of any ticker off the list, or of every ticker before a theme exists. |
 | Every trade survives a devil's advocate | `judge.py`: a second model call argues against the trade. It proceeds only on a clear `proceed` verdict, and both cases are stored in the reason. |
 | Weekly source scorecard | `weekly.scorecard_lines()`: source trust and this week's wins and losses, in the Friday and final reports |
 

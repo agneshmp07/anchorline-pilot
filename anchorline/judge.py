@@ -163,13 +163,10 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if ticker in {t.upper() for t in cond.blocked_tickers}:
         _reject(tid, r, ticker, "precheck", f"{ticker} blocked by instruction")
         return "rejected"
+    # the weekly watchlist is a preference: ideas off it (or before a theme exists) need a higher score
     wl = weekly.watchlist_now()
-    if wl is None:
-        _reject(tid, r, ticker, "precheck", "no weekly theme and watchlist yet (fail closed)")
-        return "rejected"
-    if ticker not in wl:
-        _reject(tid, r, ticker, "precheck", f"{ticker} is not on this week's watchlist")
-        return "rejected"
+    on_list = wl is not None and ticker in wl
+    bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
     alive, why = check_url(r["url"])
     if not alive:
         _reject(tid, r, ticker, "verify", f"news link not publicly reachable ({why})")
@@ -232,8 +229,9 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if problems:
         _reject(tid, r, ticker, "verify", "; ".join(problems), **common)
         return "rejected"
-    if score < cond.min_score:
-        _reject(tid, r, ticker, "score", f"score {score} below minimum {cond.min_score}", **common)
+    if score < bar:
+        why = "" if on_list else f" ({ticker} is off this week's watchlist, so it needs {bar} instead of {cond.min_score})"
+        _reject(tid, r, ticker, "score", f"score {score} below minimum {bar}{why}", **common)
         return "rejected"
     # 4. devil's advocate: argue against the trade; proceed only if the case for clearly wins
     adv_user = (
@@ -258,7 +256,8 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
               f"Link: {r['url']} . {out.thesis} Score {score}/100 "
               f"(materiality {out.scores.materiality}, surprise {out.scores.surprise}, source {out.scores.source_quality}, "
               f"mechanism {out.scores.mechanism}, price/volume {out.scores.price_volume}, risk {out.scores.risk_penalty}); "
-              f"source trust {trust:.2f}. Weekly theme: {(weekly.current_theme() or {}).get('theme', 'n/a')}. "
+              f"source trust {trust:.2f}. Weekly theme: {(weekly.current_theme() or {}).get('theme', 'n/a')} "
+              f"({'on' if on_list else 'off'} the watchlist; bar {bar}). "
               f"{advocate_note}")
     db.try_insert(db.trades, dict(
         id=tid, news_id=r["id"], ticker=ticker, source_name=r["source_name"], source_url=r["url"],

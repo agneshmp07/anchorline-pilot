@@ -17,6 +17,7 @@ from .textutil import truncate
 from .timeutil import iso, now_et, now_utc
 
 MAX_WATCHLIST = 10
+OFF_LIST_EXTRA_SCORE = 10  # off-watchlist ideas must clear the committee bar by this much
 TICKER_RE = re.compile(r"^[A-Z]{1,5}(\.[A-Z])?$")
 LOOKBACK_DAYS = 7
 MAX_HEADLINES = 150

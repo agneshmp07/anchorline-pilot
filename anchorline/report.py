@@ -246,7 +246,7 @@ def build_report(kind: str) -> tuple[str, str]:
     if theme:
         L.append(f"  Theme: {theme['theme']}")
         L.append(f"  Why: {theme['rationale']}")
-        L.append(f"  Watchlist (entries allowed only from this list): {', '.join(theme['watchlist'])}")
+        L.append(f"  Watchlist (these need the normal score; others need 10 points more): {', '.join(theme['watchlist'])}")
         for t, why in (theme.get("why") or {}).items():
             if why:
                 L.append(f"    - {t}: {why}")

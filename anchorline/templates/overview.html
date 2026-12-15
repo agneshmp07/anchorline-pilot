@@ -82,12 +82,12 @@
       {% if theme %}
         <h3>{{ theme.theme }}</h3>
         <p>{{ theme.rationale }}</p>
-        <p style="margin-bottom:12px;color:#fff">Only these stocks can be bought this week. Tap one to see why it is on the list.</p>
+        <p style="margin-bottom:12px;color:#fff">These stocks need the normal score of {{ c.min_score }} this week; any other stock needs {{ [c.min_score + 10, 100]|min }}. Tap one to see why it is on the list.</p>
         <div class="chips">{% for tk in theme.watchlist %}<button type="button" class="chip" aria-pressed="false" data-why="{{ (theme.why or {}).get(tk) or 'No reason recorded.' }}">{{ tk }}</button>{% endfor %}</div>
         <div class="why" id="why" aria-live="polite">Tap a stock above.</div>
       {% else %}
         <h3>Not picked yet</h3>
-        <p>On its first run each week the AI reads the week's news and picks one story plus the stocks it affects. Nothing is bought until then.</p>
+        <p>On its first run each week the AI reads the week's news and picks one story plus the stocks it affects. Until then, every stock needs the higher score of {{ [c.min_score + 10, 100]|min }}.</p>
       {% endif %}
     </div>
     <div class="book">
@@ -141,7 +141,7 @@
       <dt>Paper trading</dt><dd>Real market prices, pretend money. Nothing real is at risk.</dd>
       <dt>S&amp;P 500</dt><dd>The 500 biggest US companies. Beating it is the goal.</dd>
       <dt>Points</dt><dd>Our return minus the S&amp;P 500's return. +1.00 points means we did 1% better than the market.</dd>
-      <dt>Weekly theme</dt><dd>One news story the AI expects to move stocks this week, and the stocks it affects. Only those can be bought.</dd>
+      <dt>Weekly theme</dt><dd>One news story the AI expects to move stocks this week, and the stocks it affects. Those need the normal score to be bought; any other stock needs 10 points more.</dd>
       <dt>Score</dt><dd>The AI's rating of a news story out of 100: how big, how surprising, how trustworthy. {{ c.min_score }} or more is needed to buy.</dd>
       <dt>Devil's advocate</dt><dd>A second AI that argues against every trade. If its case is stronger, or it is unsure, we do not buy.</dd>
       <dt>Source trust</dt><dd>How often each news source led to good trades. It sets how much we buy and changes as trades close.</dd>
