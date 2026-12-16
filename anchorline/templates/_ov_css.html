@@ -261,4 +261,8 @@ footer{color:var(--mute);font-size:13.5px;padding:28px 0 48px}
   .calls li{grid-template-columns:60px 1fr}.calls .rs{grid-column:1/-1}.gl dl{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.draw{animation:none;stroke-dashoffset:0}.ripple,.pin circle,.pin text{animation:none}}
+
+/* keep the full menu visible at every width: market status shows as a dot (hover for text) */
+.bar .mkt .t{display:none}.menu a{padding:8px 9px}
+@media (max-width:1180px){.bar .wrap{flex-wrap:wrap;row-gap:6px;padding-top:10px;padding-bottom:8px}.menu{order:3;flex-basis:100%;margin:0 -9px}}
 </style>

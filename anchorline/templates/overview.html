@@ -73,7 +73,7 @@
           <div class="fn" data-count="{{ n or 0 }}">{{ '{:,}'.format(n or 0) }}</div><div class="fl">{{ lb }}</div><div class="fd">{{ ds }}</div></a>
         {% endfor %}
       </div>
-      {% if ns.stop %}<div class="stopnote">Ideas stopped at step {{ ns.stop }}. {% if ns.stop == 3 %}Nothing reached the score of {{ c.min_score }} the committee asks for, so no money was used.{% elif ns.stop == 4 %}The devil's advocate argued every candidate down.{% else %}Open Trade ideas to see why.{% endif %}</div>{% endif %}
+      {% if ns.stop %}<div class="stopnote">Ideas stopped at step {{ ns.stop }}. {% if ns.stop == 3 %}No new idea reached the score of {{ c.min_score }} the committee asks for, so nothing new was bought{{ '. Stocks already owned are below' if g.open else '' }}.{% elif ns.stop == 4 %}The devil's advocate argued every new candidate down{{ '. Stocks already owned are below' if g.open else '' }}.{% else %}Open Trade ideas to see why.{% endif %}</div>{% endif %}
     </div>
   </section>
 

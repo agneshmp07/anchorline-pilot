@@ -20,7 +20,7 @@
       <a href="{{ link('/karthik') }}" class="on" role="menuitem"><b>Investment head</b><span>Full picture: every trade, reason and cost</span></a>
       <a href="{{ link('/owner') }}" role="menuitem"><b>Owner summary</b><span>How the portfolio is doing overall</span></a>
       <a href="{{ link('/family/07') }}" role="menuitem"><b>Family view</b><span>One family's share, in plain words</span></a></div></details>
-    <div class="mkt"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
+    <div class="mkt" title="US market {{ 'open' if clock.is_open else 'closed' }}"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
   </div>
 {% else %}
   <nav class="tabs" aria-label="Views">
@@ -30,7 +30,7 @@
   </nav>
   <div class="tools">
     <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
-    <div class="mkt"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
+    <div class="mkt" title="US market {{ 'open' if clock.is_open else 'closed' }}"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
   </div>
 {% endif %}
 </div></header>

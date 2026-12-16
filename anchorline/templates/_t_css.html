@@ -259,4 +259,8 @@ table.t .sub{color:var(--mute);font-size:12.5px}
   .strip.s3{grid-template-columns:1fr 1fr}.stat .v{white-space:normal;overflow-wrap:anywhere}.drop{position:fixed;left:12px;right:12px;width:auto;top:70px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* keep the full menu visible at every width: market status shows as a dot (hover for text) */
+.bar .mkt .t{display:none}.menu a{padding:8px 9px}
+@media (max-width:1180px){.bar .wrap{flex-wrap:wrap;row-gap:6px;padding-top:10px;padding-bottom:8px}.menu{order:3;flex-basis:100%;margin:0 -9px}}
 </style>
