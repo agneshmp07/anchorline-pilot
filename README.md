@@ -81,7 +81,7 @@ docs/build_plan.md      decision analysis, rubric and plan
 
 ## Shakedown (Thu 10 and Fri 11 Dec, 20:00–02:30 IST)
 
-Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=2026-12-11`, `REPORT_TO=<your email>`, `AUTHORIZED_SENDERS=<your email>,squad_1@pg27.mesaschool.co`. Then check the following:
+Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=2026-12-11`, `REPORT_TO=<your email>`, `AUTHORIZED_SENDERS=<your email>`. Then check the following:
 - Entries appear after 09:45 ET (20:15 IST). Open a trade on the dashboard: does the link open, and does the quote appear in the article?
 - Send yourself a condition change ("keep 30% cash"). A confirmation reply should arrive within about 5 minutes, and the dashboard should show conditions v2.
 - Send one from an unlisted address. It should show as ignored, with no reply.
@@ -91,7 +91,7 @@ Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=20
 ## Go-live (by Sun 13 Dec)
 
 1. Switch the keys to the **pilot** paper account and run `python scripts/setup_account.py` against it.
-2. Set `PILOT_START=2026-12-14`, `PILOT_END=2026-12-18`, `REPORT_TO=squad_1@pg27.mesaschool.co`, `AUTHORIZED_SENDERS=squad_1@pg27.mesaschool.co`, `MAIL_SINCE=2026-12-13`.
+2. Set `PILOT_START=2026-12-14`, `PILOT_END=2026-12-18`, `REPORT_TO=agneshmp07@gmail.com`, `AUTHORIZED_SENDERS=agneshmp07@gmail.com`, `MAIL_SINCE=2026-12-13`.
 3. `python scripts/reset_db.py --yes-delete-everything` (with the production `DATABASE_URL`) so graders see only pilot data.
 4. Redeploy, then open `/`, `/karthik`, `/family/07` and `/owner` on a phone over mobile data.
 5. Submit the dashboard URL, this repo, the **pilot** paper key pair (through the form) and the system's email address.

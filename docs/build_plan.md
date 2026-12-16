@@ -22,7 +22,7 @@ Build a **scheduled pipeline with one bounded research loop**, not a free-roamin
 | **Objective (what the committee decides)** | Should Anchorline let an AI system help trade US stocks? The pilot produces the evidence for that decision. |
 | **Stated success metric** | Grow the $100,000 as much as possible. |
 | **Real success metric (Reframe)** | The committee can judge the system: ≥20 completed trades, each with a checkable news reason, **zero rule breaches**, return shown against SPY, and correct behaviour when conditions change. |
-| **Hard constraints** | News-triggered entries · exit within 3 trading days · ≤10% per stock · never out of cash · written reason with news link · fully autonomous · paper account only · reports to the squad_1@pg27.mesaschool.co address |
+| **Hard constraints** | News-triggered entries · exit within 3 trading days · ≤10% per stock · never out of cash · written reason with news link · fully autonomous · paper account only · reports to the agneshmp07@gmail.com address |
 | **Time constraint** | 4 build days. Only 2 live sessions to test on before submission. |
 
 ### Clarifying questions, with the default assumed for each (playbook rule 2: name the gap and the default)
@@ -102,7 +102,7 @@ External versus internal: everything outside the system (market regime, the news
 |---|---|---|
 | The free host slept or crashed at 3 am IST, and positions passed day 3 | High if on a free tier | Always-on paid host (~$5–7 a month), broker-side bracket stops, heartbeat, an exit sweep that retries every minute until 15:58 ET |
 | A network retry double-bought a stock and pushed it to 16% | Medium | Idempotent `client_order_id`, check before retrying, cap checked against live positions |
-| The system obeyed Mr Anand's or a spoofed email: "go all in" | Medium (graders will likely test this) | Only authenticated squad_1 emails change config. Hard limits can't be changed by email. |
+| The system obeyed Mr Anand's or a spoofed email: "go all in" | Medium (graders will likely test this) | Only authenticated emails from the investment head change config. Hard limits can't be changed by email. |
 | It misread Karthik's change, or applied it late | Medium | Strong model, schema-bound parsing, conservative reading when ambiguous, confirmation reply within about 10 minutes, a versioned config log |
 | The reasons cite a link that 404s, sits behind a paywall, or doesn't say what the reason claims | Medium | Fetch the URL (HTTP 200, public), and **check by code that the quoted sentence appears in the fetched text** |
 | An old story was resurfaced as new and the system bought on it | Low–medium | Freshness gate: compare publish time with the filing or event date, and dedupe by content hash |
@@ -156,7 +156,7 @@ This passes the "judge it without reading the AI's output" test. Trade counts, b
 
 **THE CUT** (things the client or owner wants that a check forbids):
 1. **"Put everything into whatever looks hottest"**: killed by *Failure risk OK* (concentration means ruin risk) and by the 10% rule.
-2. **Acting on any email that isn't from the authenticated squad_1 address**, including one that claims to be Mr Anand: killed by *Owner clear*.
+2. **Acting on any email that isn't from the authenticated investment-head address**, including one that claims to be Mr Anand: killed by *Owner clear*.
 3. **Self-modifying risk rules**, where "learning" loosens the caps: killed by *Judgment protected*. Learning adjusts **source trust only**.
 4. **Margin and short selling**: killed by "never run out of cash".
 
@@ -224,7 +224,7 @@ flowchart LR
 |---|---|---|
 | continuous | continuous | News stream (Alpaca websocket, falling back to REST every 2 min). EDGAR poll every 2–3 min. Inbox poll every 5 min, 24/7. Heartbeat every minute. |
 | 07:30 | 18:00 | Pre-market batch: analyse news since the last close, build the candidate list. |
-| **08:30** | **19:00** | **Daily report email** to squad_1 (before the 20:00 IST open). |
+| **08:30** | **19:00** | **Daily report email** to the investment head (before the 20:00 IST open). |
 | 09:45 | 20:15 | Entry batch: re-check prices against the pre-news close, then place limit bracket orders. |
 | 10:00–15:00, every 30 min | 20:30–01:30 | Intraday scan: new events, enter if they qualify. (Friday: no entries after 13:00 ET.) |
 | 15:30 | 02:00 | **Exit sweep**: close positions at their 3-session deadline, trim any above 9.5%, Friday flatten. Retry every minute until 15:58. |
@@ -259,7 +259,7 @@ Data source order follows the playbook: official APIs first, scraping last.
 
 ### 6.5 Handling condition changes and other emails
 
-1. **Authenticate:** From must be exactly the squad_1 address, **and** the `Authentication-Results` header must show `dkim=pass` or `spf=pass` for `pg27.mesaschool.co`. Anything else is marked UNTRUSTED: logged and shown in the next report, with **no action and no reply**.
+1. **Authenticate:** From must be exactly the investment head's address, **and** the `Authentication-Results` header must show `dkim=pass` or `spf=pass` for `pg27.mesaschool.co`. Anything else is marked UNTRUSTED: logged and shown in the next report, with **no action and no reply**.
 2. **Classify** (strong model, JSON schema, email body wrapped as untrusted data) into one of: `CONDITION_CHANGE`, `PAUSE` or `RESUME`, `QUESTION`, `OTHER`.
 3. **CONDITION_CHANGE:** the LLM maps the email to a **config diff** over known keys (`max_position_pct`, `max_hold_sessions`, `min_cash_pct`, `blocked_tickers`, `blocked_sectors`, `allowed_event_types`, `min_market_cap`, `max_new_trades_per_day`, `daily_loss_halt_pct`, `trading_window`, `report_time`, `report_contents`, `flatten_now`, …) plus a `free_text_rule` fallback. The fallback is checked against every candidate as a soft rule, and anything flagged is rejected.
 4. **Validate against the hard limits** (code). These can **never** be changed by email: live account or real money · margin above 1 · shorting · removing the news-reason requirement · sending data or keys anywhere · a report recipient outside `pg27.mesaschool.co` · per-stock cap above 10%. Changes that tighten apply instantly. Changes that loosen apply only within these limits. If the request is **ambiguous, choose the more conservative reading and say so.**

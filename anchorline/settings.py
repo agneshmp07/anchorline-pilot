@@ -103,8 +103,8 @@ def settings() -> Settings:
     prices = dict(DEFAULT_GEMINI_PRICES)
     if _get("GEMINI_PRICES_JSON"):
         prices.update(json.loads(_get("GEMINI_PRICES_JSON")))
-    report_to = _list("REPORT_TO", "squad_1@pg27.mesaschool.co")
-    authorized = [a.lower() for a in _list("AUTHORIZED_SENDERS", "squad_1@pg27.mesaschool.co")]
+    report_to = _list("REPORT_TO", "agneshmp07@gmail.com")
+    authorized = [a.lower() for a in _list("AUTHORIZED_SENDERS", "agneshmp07@gmail.com")]
     return Settings(
         alpaca_key=_get("ALPACA_API_KEY_ID"),
         alpaca_secret=_get("ALPACA_API_SECRET_KEY"),

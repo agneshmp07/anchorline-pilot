@@ -11,14 +11,14 @@ from anchorline import db  # noqa: E402
 from anchorline.mailer import authenticate, body_text  # noqa: E402
 from anchorline.settings import reload  # noqa: E402
 
-AUTH = ["squad_1@pg27.mesaschool.co"]
-GOOD = ("mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google header.b=abc; "
-        "spf=pass (google.com: domain of squad_1@pg27.mesaschool.co designates 1.2.3.4 as permitted sender) "
-        "smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co")
+AUTH = ["agneshmp07@gmail.com"]
+GOOD = ("mx.google.com; dkim=pass header.i=@gmail.com header.s=google header.b=abc; "
+        "spf=pass (google.com: domain of agneshmp07@gmail.com designates 1.2.3.4 as permitted sender) "
+        "smtp.mailfrom=agneshmp07@gmail.com; dmarc=pass (p=NONE) header.from=gmail.com")
 
 
 def test_authentic_sender_passes():
-    ok, why = authenticate("Squad_1@pg27.mesaschool.co", [GOOD], AUTH)
+    ok, why = authenticate("Agneshmp07@gmail.com", [GOOD], AUTH)
     assert ok, why
 
 
@@ -27,14 +27,14 @@ def test_unknown_sender_rejected():
 
 
 def test_spoofed_from_rejected():
-    spoof = "mx.google.com; dkim=fail header.i=@pg27.mesaschool.co; spf=softfail smtp.mailfrom=x@evil.com; dmarc=fail header.from=pg27.mesaschool.co"
-    assert not authenticate("squad_1@pg27.mesaschool.co", [spoof], AUTH)[0]
+    spoof = "mx.google.com; dkim=fail header.i=@gmail.com; spf=softfail smtp.mailfrom=x@evil.com; dmarc=fail header.from=gmail.com"
+    assert not authenticate("agneshmp07@gmail.com", [spoof], AUTH)[0]
 
 
 def test_only_our_server_header_is_trusted():
-    forged_lower = "evil.example; dkim=pass header.i=@pg27.mesaschool.co"
-    real_top = "mx.google.com; dkim=none; spf=fail smtp.mailfrom=x@evil.com; dmarc=fail header.from=pg27.mesaschool.co"
-    assert not authenticate("squad_1@pg27.mesaschool.co", [real_top, forged_lower], AUTH)[0]
+    forged_lower = "evil.example; dkim=pass header.i=@gmail.com"
+    real_top = "mx.google.com; dkim=none; spf=fail smtp.mailfrom=x@evil.com; dmarc=fail header.from=gmail.com"
+    assert not authenticate("agneshmp07@gmail.com", [real_top, forged_lower], AUTH)[0]
 
 
 def test_quoted_history_is_dropped():
