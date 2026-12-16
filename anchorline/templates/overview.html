@@ -58,7 +58,7 @@
       <div class="seg" role="group" aria-label="Time period">{% for k, lab in [('24h','24 hours'),('72h','3 days'),('pilot','Whole pilot')] %}<a href="{{ link('/karthik', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div></div>
     <p class="sp">Every news story is filtered through five steps before any money is used. The band narrows as ideas drop out.</p>
     {% set labels = [('News read', 'Articles and company filings the system picked up.'), ('Worth a closer look', 'About one company, recent, and tradeable.'),
-                     ('Scored ' ~ c.min_score ~ ' or more', 'The AI rates each story out of 100.'), ("Beat the devil's advocate", 'A second AI argues against the trade.'),
+                     ('Passed the score check', 'Score ' ~ c.min_score ~ '+ is normal; ' ~ risk_floor(c) ~ '+ is bought at half size, flagged higher risk.'), ("Beat the devil's advocate", 'A second AI argues against the trade.'),
                      ('Bought', 'Safety limits checked, order placed.')] %}
     {% set ns = namespace(stop=none) %}{% for n in steps_n %}{% if ns.stop is none and not n %}{% set ns.stop = loop.index %}{% endif %}{% endfor %}
     <div class="flow" style="overflow:hidden">
@@ -73,7 +73,7 @@
           <div class="fn" data-count="{{ n or 0 }}">{{ '{:,}'.format(n or 0) }}</div><div class="fl">{{ lb }}</div><div class="fd">{{ ds }}</div></a>
         {% endfor %}
       </div>
-      {% if ns.stop %}<div class="stopnote">Ideas stopped at step {{ ns.stop }}. {% if ns.stop == 3 %}No new idea reached the score of {{ c.min_score }} the committee asks for, so nothing new was bought{{ '. Stocks already owned are below' if g.open else '' }}.{% elif ns.stop == 4 %}The devil's advocate argued every new candidate down{{ '. Stocks already owned are below' if g.open else '' }}.{% else %}Open Trade ideas to see why.{% endif %}</div>{% endif %}
+      {% if ns.stop %}<div class="stopnote">Ideas stopped at step {{ ns.stop }}. {% if ns.stop == 3 %}No new idea reached even the higher-risk floor of {{ risk_floor(c) }}, so nothing new was bought{{ '. Stocks already owned are below' if g.open else '' }}.{% elif ns.stop == 4 %}The devil's advocate argued every new candidate down{{ '. Stocks already owned are below' if g.open else '' }}.{% else %}Open Trade ideas to see why.{% endif %}</div>{% endif %}
     </div>
   </section>
 
@@ -88,7 +88,7 @@
         <div class="why" id="why" aria-live="polite">Tap a stock above.</div>
       {% else %}
         <h3>Not picked yet</h3>
-        <p>On its first run each week the AI reads the week's news and picks one story plus the stocks it affects. Until then, every stock needs the higher score of {{ [c.min_score + 10, 100]|min }}.</p>
+        <p>On its first run each week the AI reads the week's news and picks one story plus the stocks it affects. Until then, any stock under {{ [c.min_score + 10, 100]|min }} is bought at half size and flagged higher risk.</p>
       {% endif %}
     </div>
     <div class="book">
@@ -100,7 +100,7 @@
           <a class="t" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a>
           <span><span class="sc {{ 'up' if u >= 0 else 'down' }}">{{ t.unrealized_pl|spnl }}</span> <span class="sc"><small>{{ t.unrealized_pct|pct }}</small></span>
             <span class="meter"><b class="{{ 'upb' if u >= 0 else 'downb' }}" style="width:{{ (u|abs / mx * 100)|round(1) }}%"></b></span></span>
-          <span class="rs"><b>{{ '%.1f'|format(t.weight_pct or 0) }}% of the portfolio</b>Sold by {{ t.exit_deadline }}</span></li>{% endfor %}</ul>
+          <span class="rs"><b>{{ '%.1f'|format(t.weight_pct or 0) }}% of the portfolio {% if t.higher_risk %}<span class="hrisk" title="Score was under the usual bar, so it was bought at half the normal size">Higher risk</span>{% endif %}</b>Sold by {{ t.exit_deadline }}</span></li>{% endfor %}</ul>
       {% else %}
         <h3>Closest calls</h3>
         <p class="sp">The ideas that came nearest to being bought. The blue mark is the score needed ({{ c.min_score }}).</p>
@@ -142,8 +142,8 @@
       <dt>Paper trading</dt><dd>Real market prices, pretend money. Nothing real is at risk.</dd>
       <dt>S&amp;P 500</dt><dd>The 500 biggest US companies. Beating it is the goal.</dd>
       <dt>Points</dt><dd>Our return minus the S&amp;P 500's return. +1.00 points means we did 1% better than the market.</dd>
-      <dt>Weekly theme</dt><dd>One news story the AI expects to move stocks this week, and the stocks it affects. Those need the normal score to be bought; any other stock needs 10 points more.</dd>
-      <dt>Score</dt><dd>The AI's rating of a news story out of 100: how big, how surprising, how trustworthy. {{ c.min_score }} or more is needed to buy.</dd>
+      <dt>Weekly theme</dt><dd>One news story the AI expects to move stocks this week, and the stocks it affects. Those need the normal score. Any other stock needs 10 points more, or is bought at half size and flagged higher risk.</dd>
+      <dt>Score</dt><dd>The AI's rating of a news story out of 100: how big, how surprising, how trustworthy. {{ c.min_score }} or more is a normal buy. {{ risk_floor(c) }} to {{ c.min_score - 1 }}, or an idea off this week's watchlist under {{ c.min_score + 10 }}, is bought at half size and flagged <b>Higher risk</b>.</dd>
       <dt>Devil's advocate</dt><dd>A second AI that argues against every trade. If its case is stronger, or it is unsure, we do not buy.</dd>
       <dt>Source trust</dt><dd>How often each news source led to good trades. It sets how much we buy and changes as trades close.</dd>
       <dt>Changing the rules</dt><dd>Email the system from the approved address, for example "keep 30% in cash". <a href="{{ link('/karthik/committee') }}">See how emails work</a>.</dd>

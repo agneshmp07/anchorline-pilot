@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func, select
 
 from . import db
+from .risk import risk_floor
 from .settings import settings
 from .timeutil import ET, IST, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
@@ -114,7 +115,7 @@ FUNNEL = [
     ("analysed", "Opportunities analysed", "Live price and liquidity pre-check run"),
     ("thesis", "Theses generated", "Strong model wrote a buy thesis"),
     ("verified", "Source & quote verified", "Quote found verbatim in the article"),
-    ("scored", "Scored 65+", "Passed the committee's score bar"),
+    ("scored", "Passed the score check", "Normal bar, or the half-size higher-risk lane"),
     ("approved", "Risk approved", "Deterministic risk engine said yes"),
     ("executed", "Orders filled", "Alpaca paper fill received"),
 ]
@@ -303,11 +304,11 @@ def risk_view(g: dict, flags: dict) -> dict:
             "Largest open position's market value ÷ portfolio equity. New entries are capped lower so price moves cannot push a stock past the limit.",
             rule=f"New entries ≤ {cond.max_entry_pct:g}%"),
         row("entry", "Entry allocation", None, "4% · 6% · 8%", "by score & source trust", True, False,
-            f"Score {cond.min_score}–74 → 4%, 75–84 → 6%, 85+ → 8%, then × source-trust multiplier (0.8×–1.2×) × size multiplier {cond.size_multiplier:g}, capped at {cond.max_entry_pct:g}%."),
+            f"Score {cond.min_score}–74 → 4%, 75–84 → 6%, 85+ → 8%; higher-risk ideas (under the bar, down to {risk_floor(cond)}) get half, then × source-trust multiplier (0.8×–1.2×) × size multiplier {cond.size_multiplier:g}, capped at {cond.max_entry_pct:g}%."),
         row("cash", "Cash floor", a["cash_pct"], f"{a['cash_pct']:.1f}%", f"≥ {cond.min_cash_pct:g}%",
             a["cash_pct"] >= cond.min_cash_pct, a["cash_pct"] < cond.min_cash_pct + 5,
             "Cash ÷ equity. An order is refused if it would push cash below the floor."),
-        row("score", "Minimum investment score", None, f"{cond.min_score}", f"≥ {cond.min_score} / 100", True, False,
+        row("score", "Minimum investment score", None, f"{cond.min_score}", f"≥ {cond.min_score} / 100 (higher-risk floor {risk_floor(cond)})", True, False,
             "Six-part rubric: materiality 25, surprise 20, source 15, mechanism 15, price/volume 15, minus risk penalty."),
         row("stop", "Stop-loss", None, f"−{cond.stop_loss_pct:g}%", "bracket order at broker", True, False,
             "Placed with every entry as a server-side bracket leg at Alpaca, so it works even if our jobs stop."),

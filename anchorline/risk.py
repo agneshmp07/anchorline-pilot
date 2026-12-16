@@ -34,6 +34,7 @@ class Proposal:
     move_pct: float
     event_type: str
     sector: str = ""
+    higher_risk: bool = False     # flagged by the judge: under the usual bar, bought at half size
 
 
 @dataclass
@@ -44,8 +45,18 @@ class EntryDecision:
     reasons: list[str] = field(default_factory=list)
 
 
+# Higher-risk lane: ideas up to this many points under the usual bar may still be bought,
+# at half size and clearly flagged, so the pilot keeps trading on thin news days.
+RISK_LANE_POINTS = 15
+HIGHER_RISK_TAG = "HIGHER RISK:"
+
+
+def risk_floor(cond: Conditions) -> int:
+    return max(50, cond.min_score - RISK_LANE_POINTS)
+
+
 def base_size_pct(score: int, cond: Conditions) -> float | None:
-    if score < cond.min_score:
+    if score < risk_floor(cond):
         return None
     if score < 75:
         return 4.0
@@ -95,7 +106,7 @@ def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
         reasons.append(f"event type '{p.event_type}' is not allowed")
     base = base_size_pct(p.score_total, cond)
     if base is None:
-        reasons.append(f"score {p.score_total} below minimum {cond.min_score}")
+        reasons.append(f"score {p.score_total} below the floor {risk_floor(cond)}")
     if p.price < cond.min_price:
         reasons.append(f"price ${p.price:.2f} below ${cond.min_price:.2f}")
     if p.avg_dollar_volume < cond.min_avg_dollar_volume:
@@ -116,6 +127,8 @@ def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
         return EntryDecision(False, reasons=reasons)
 
     size = base * trust_multiplier(p.trust) * cond.size_multiplier * (0.5 if macro_day else 1.0)
+    if p.higher_risk or p.score_total < cond.min_score:
+        size *= 0.5
     size = min(size, cond.max_entry_pct, cond.max_position_pct - 0.5)
     qty = math.floor(book.equity * size / 100 / p.price)
 

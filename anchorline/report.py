@@ -13,6 +13,8 @@ from sqlalchemy import select
 
 from . import conditions as cmod
 from . import db, learning, mailer
+from . import risk
+from .risk import HIGHER_RISK_TAG
 from .settings import settings
 from .timeutil import ET, IST, fmt_both, fmt_et, iso, now_et, now_utc, parse_iso
 
@@ -49,6 +51,7 @@ def _trade_view(t: dict) -> dict:
     v["entry_at_txt"] = fmt_et(parse_iso(t.get("entry_filled_at")))
     v["exit_at_txt"] = fmt_et(parse_iso(t.get("exit_filled_at")))
     v["published_txt"] = fmt_et(parse_iso(t.get("published_at")))
+    v["higher_risk"] = (t.get("reason_text") or "").startswith(HIGHER_RISK_TAG)
     return v
 
 
@@ -187,6 +190,10 @@ def build_report(kind: str) -> tuple[str, str]:
     pace = f"{p['completed']}/{p['target']} completed trades"
     hit = "—" if p["hit_rate"] is None else "{:.0f}%".format(p["hit_rate"])
     L.append(f"  {pace}; {p['open']} open; hit rate (beat SPY) {hit}")
+    risky = [t for t in g["closed_all"] + g["open"] if t.get("higher_risk")]
+    if risky:
+        L.append(f"  RISK FLAG: {len(risky)} trade(s) bought under the usual score bar, at half size "
+                 f"({', '.join(t['ticker'] for t in risky)}). Judge them separately.")
     L.append("")
     L.append("BOUGHT SINCE LAST REPORT")
     if g["opened_since"]:
@@ -211,7 +218,8 @@ def build_report(kind: str) -> tuple[str, str]:
     if g["open"]:
         for t in g["open"]:
             L.append(f"  • {t['ticker']} {_pct(t.get('unrealized_pct'))} ({t.get('weight_pct', 0):.1f}% of portfolio); "
-                     f"bought on {t['source_name']} news; sell by {t['exit_deadline']}")
+                     f"bought on {t['source_name']} news; sell by {t['exit_deadline']}"
+                     + (" [HIGHER RISK, half size]" if t.get("higher_risk") else ""))
     else:
         L.append("  No open positions.")
     if not g["opened_since"]:
@@ -219,7 +227,7 @@ def build_report(kind: str) -> tuple[str, str]:
         L.append("WHY NO TRADE" if kind != "start" else "WATCHLIST")
         nc = g["news_counts"]
         L.append(f"  News screened: {sum(nc.values())} items; {nc.get('candidate', 0) + nc.get('analysed', 0)} passed "
-                 f"the first screen; none met every rule and the {cond.min_score}/100 bar."
+                 f"the first screen; none met every rule and the {risk.risk_floor(cond)}/100 floor."
                  if kind != "start" else f"  {len(g['waiting'])} proposal(s) queued for the open.")
         for t in g["rejected"][:5]:
             L.append(f"  • {t['ticker']}: {t['reject_reason']}" + (f" (score {t['score_total']})" if t.get("score_total") else ""))
@@ -253,7 +261,7 @@ def build_report(kind: str) -> tuple[str, str]:
     if theme:
         L.append(f"  Theme: {theme['theme']}")
         L.append(f"  Why: {theme['rationale']}")
-        L.append(f"  Watchlist (these need the normal score; others need 10 points more): {', '.join(theme['watchlist'])}")
+        L.append(f"  Watchlist (these need the normal score; others are bought at half size, flagged higher risk, unless 10 points above it): {', '.join(theme['watchlist'])}")
         for t, why in (theme.get("why") or {}).items():
             if why:
                 L.append(f"    - {t}: {why}")

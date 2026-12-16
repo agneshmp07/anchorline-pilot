@@ -13,6 +13,8 @@ from .settings import settings
 from .timeutil import ET, IST, fmt_both, fmt_et, now_utc, parse_iso
 
 BASE = Path(__file__).parent
+from .risk import risk_floor  # noqa: E402
+
 templates = Jinja2Templates(directory=str(BASE / "templates"))
 from jinja2 import Undefined  # noqa: E402
 
@@ -55,6 +57,7 @@ def _ago(x) -> str:
 
 
 templates.env.filters["ago"] = _ago
+templates.env.globals["risk_floor"] = risk_floor
 templates.env.filters["hm"] = lambda x: _dt(x).astimezone(ET).strftime("%H:%M") if _dt(x) else "—"
 templates.env.filters["dhm"] = lambda x: _dt(x).astimezone(ET).strftime("%d %b %H:%M") if _dt(x) else "—"
 templates.env.filters["ist"] = lambda x: _dt(x).astimezone(IST).strftime("%H:%M IST") if _dt(x) else "—"

@@ -4,7 +4,7 @@
 {% set c = g.cond %}{% set lab, cls = v.decision(t) %}{% set sc = t.scores %}
 <div class="ph1">
   <div><div class="eyebrow"><a href="{{ link('/karthik/desk', w='pilot') }}" class="goldc">All trade ideas</a> / {{ 'Position file' if t.entry_filled_at else 'Opportunity memo' }}</div>
-    <h1><span class="mono">{{ t.ticker }}</span> <span class="ink2" style="font-weight:400">{{ t.company or '' }}</span></h1>
+    <h1><span class="mono">{{ t.ticker }}</span> <span class="ink2" style="font-weight:400">{{ t.company or '' }}</span> {% if t.higher_risk %}<span class="hrisk" title="Score was under the usual bar, so it was bought at half the normal size">Higher risk</span>{% endif %}</h1>
     <div class="sub">{{ t.headline }}</div></div>
   <div style="display:flex;gap:8px;align-items:center"><span class="chip {{ cls }}" style="font-size:11px;padding:3px 10px">{{ lab }}</span>{% if t.score_total is not none %}<div class="ring" style="--p:{{ t.score_total }};--c:{{ 'var(--green)' if t.score_total >= c.min_score else 'var(--amber)' }}"><span>{{ t.score_total }}</span></div>{% endif %}</div>
 </div>

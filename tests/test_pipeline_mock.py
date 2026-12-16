@@ -222,15 +222,16 @@ def _candidate(news_id, url, content_hash):
                                   "ticker": "ACME", "event_type": "guidance_raise", "attempts": 0})
 
 
-def test_ticker_off_this_weeks_watchlist_needs_a_higher_score(env):
+def test_ticker_off_this_weeks_watchlist_is_bought_flagged_higher_risk(env):
     db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
               {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
     _candidate("alp:10", "https://example.com/c", "h10")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    # the fake thesis scores 68: enough on the list (65), not off it (75)
-    assert t["status"] == "rejected" and t["stage"] == "score"
-    assert "off this week's watchlist, so it needs 75 instead of 65" in t["reject_reason"]
+    # the fake thesis scores 68: enough on the list (65), under the off-list bar (75) but above the floor (50)
+    assert t["status"] == "proposed"
+    assert t["reason_text"].startswith("HIGHER RISK: score 68 is under the usual bar of 75 (ACME is off")
+    assert "half the normal size" in t["reason_text"]
 
 
 def test_off_list_idea_still_trades_when_it_clears_the_higher_bar(env, monkeypatch):
@@ -243,12 +244,12 @@ def test_off_list_idea_still_trades_when_it_clears_the_higher_bar(env, monkeypat
     assert t["status"] == "proposed" and "off the watchlist; bar 68" in t["reason_text"]
 
 
-def test_no_theme_yet_means_every_idea_needs_the_higher_score(env):
+def test_no_theme_yet_means_every_idea_is_flagged_higher_risk(env):
     db.run(db.kv.delete().where(db.kv.c.key == f"theme:{weekly.week_key(MONDAY)}"))
     _candidate("alp:11", "https://example.com/d", "h11")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    assert t["status"] == "rejected" and t["stage"] == "score" and "needs 75" in t["reject_reason"]
+    assert t["status"] == "proposed" and t["reason_text"].startswith("HIGHER RISK:")
 
 
 def test_devils_advocate_can_stop_a_trade(env, monkeypatch):
@@ -264,7 +265,7 @@ def test_proposal_carries_theme_and_advocate_case(env):
     _candidate("alp:13", "https://example.com/f", "h13")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    assert t["status"] == "proposed"
+    assert t["status"] == "proposed" and not t["reason_text"].startswith("HIGHER RISK")
     assert "Weekly theme: Guidance raises in aerospace (on the watchlist; bar 65)" in t["reason_text"]
     assert "Devil's advocate FOR:" in t["reason_text"] and "Verdict: proceed" in t["reason_text"]
 
@@ -316,3 +317,20 @@ def test_watchdog_emails_once_an_hour_when_a_job_goes_quiet(env, monkeypatch):
     assert watchdog.check_jobs()["alerted"] is False and len(sent) == 1  # quiet for the rest of the hour
     db.kv_set("heartbeat:think", iso(now_utc()))
     assert watchdog.check_jobs() == {"stale": {}, "alerted": False}
+
+
+def test_higher_risk_trade_is_bought_at_half_size_and_flagged_in_the_report(env, monkeypatch):
+    from anchorline import report
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
+              {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
+    _candidate("alp:16", "https://example.com/i", "h16")
+    judge.analyse_candidates(env, time.time() + 100)
+    monkeypatch.setattr(execution, "now_et", lambda: at(date(2026, 12, 14), 10, 0))
+    assert execution.enter_pending(env)["submitted"] == 1
+    t = db.rows(db.trades.select())[0]
+    assert t["size_pct"] < 3  # a normal 68-score buy is ~4-5%
+    env.fill(t["entry_order_id"], 51.1, "2026-12-14T15:05:00Z")
+    execution.reconcile(env)
+    monkeypatch.setattr(report, "_alp", lambda: env)
+    _, body = report.build_report("daily")
+    assert "RISK FLAG: 1 trade(s) bought under" in body and "[HIGHER RISK, half size]" in body

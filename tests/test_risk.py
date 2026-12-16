@@ -67,12 +67,22 @@ def test_rejects_when_no_cash_above_floor():
 
 
 def test_rejects_low_score():
-    d = check_entry(prop(score_total=60), book(), C, t(MON, 10, 0))
+    d = check_entry(prop(score_total=45), book(), C, t(MON, 10, 0))
     assert not d.approved and any("score" in r for r in d.reasons)
 
 
+def test_higher_risk_lane_buys_at_half_size():
+    normal = check_entry(prop(score_total=65), book(), C, t(MON, 10, 0))
+    under_bar = check_entry(prop(score_total=55), book(), C, t(MON, 10, 0))
+    flagged = check_entry(prop(score_total=70, higher_risk=True), book(), C, t(MON, 10, 0))
+    assert normal.approved and under_bar.approved and flagged.approved
+    assert under_bar.qty == pytest.approx(normal.qty / 2, abs=1)
+    assert flagged.qty == pytest.approx(normal.qty / 2, abs=1)
+
+
 def test_size_tiers():
-    assert base_size_pct(64, C) is None
+    assert base_size_pct(49, C) is None   # floor is 15 under the bar, never below 50
+    assert base_size_pct(50, C) == 4.0    # higher-risk lane; check_entry halves it
     assert base_size_pct(65, C) == 4.0
     assert base_size_pct(75, C) == 6.0
     assert base_size_pct(85, C) == 8.0

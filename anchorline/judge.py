@@ -14,7 +14,7 @@ from datetime import timedelta
 from sqlalchemy import insert, select, update
 
 from . import conditions as cmod
-from . import db, learning, llm, weekly
+from . import db, learning, llm, risk, weekly
 from .alpaca import Alpaca
 from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
 from .news import MAX_AGE_HOURS, check_url
@@ -163,7 +163,8 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if ticker in {t.upper() for t in cond.blocked_tickers}:
         _reject(tid, r, ticker, "precheck", f"{ticker} blocked by instruction")
         return "rejected"
-    # the weekly watchlist is a preference: ideas off it (or before a theme exists) need a higher score
+    # the weekly watchlist is a preference: ideas off it (or before a theme exists) need a higher score,
+    # or go through the half-size higher-risk lane (risk.risk_floor)
     wl = weekly.watchlist_now()
     on_list = wl is not None and ticker in wl
     bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
@@ -229,10 +230,11 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if problems:
         _reject(tid, r, ticker, "verify", "; ".join(problems), **common)
         return "rejected"
-    if score < bar:
-        why = "" if on_list else f" ({ticker} is off this week's watchlist, so it needs {bar} instead of {cond.min_score})"
-        _reject(tid, r, ticker, "score", f"score {score} below minimum {bar}{why}", **common)
+    floor = risk.risk_floor(cond)
+    if score < floor:
+        _reject(tid, r, ticker, "score", f"score {score} below the floor {floor} (usual bar {bar})", **common)
         return "rejected"
+    higher_risk = score < bar
     # 4. devil's advocate: argue against the trade; proceed only if the case for clearly wins
     adv_user = (
         f"Proposed BUY of {ticker} ({out.company}), event type {out.event_type}.\n"
@@ -251,7 +253,12 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if adv.verdict != "proceed":
         _reject(tid, r, ticker, "advocate", f"devil's advocate rejected it. {advocate_note}", **common)
         return "rejected"
-    reason = (f"Bought {ticker} ({out.company}) because {out.event_summary} "
+    risk_note = ""
+    if higher_risk:
+        why = "" if on_list else f" ({ticker} is off this week's watchlist)"
+        risk_note = (f"{risk.HIGHER_RISK_TAG} score {score} is under the usual bar of {bar}{why}, "
+                     f"so it was bought at half the normal size. ")
+    reason = (f"{risk_note}Bought {ticker} ({out.company}) because {out.event_summary} "
               f"[{r['source_name']}, {fmt_et(parse_iso(r['published_at']))}]: \"{out.quote.strip()}\" "
               f"Link: {r['url']} . {out.thesis} Score {score}/100 "
               f"(materiality {out.scores.materiality}, surprise {out.scores.surprise}, source {out.scores.source_quality}, "
